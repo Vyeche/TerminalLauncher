@@ -36,7 +36,7 @@ if [ "$(uname -s)" = Darwin ]; then   # macOS: a small app in ~/Applications ins
   <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
-  printf '#!/bin/bash\nexec "%s" "%s" "$@"\n' "$PY" "$HERE/terminal-launcher.py" > "$APP/Contents/MacOS/terminal-launcher"
+  printf '#!/bin/bash\nexec %q %q "$@"\n' "$PY" "$HERE/terminal-launcher.py" > "$APP/Contents/MacOS/terminal-launcher"
   chmod +x "$APP/Contents/MacOS/terminal-launcher"
   # The icon, if macOS's own tools can turn the SVG into an .icns (otherwise it keeps a plain icon)
   T="$(mktemp -d)"

@@ -101,6 +101,9 @@ brew install gtk4 libadwaita pygobject3 py3cairo     # GTK from Homebrew (https:
 git clone https://github.com/Vyeche/TerminalLauncher.git
 cd TerminalLauncher
 bash install.sh            # makes ~/Applications/Terminal Launcher.app
+```
+To remove it later, run this in the cloned folder:
+```bash
 bash install.sh remove     # removes the app and the login entry (keeps your list)
 ```
 What's different on a Mac:

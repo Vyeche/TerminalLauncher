@@ -231,6 +231,12 @@ assert plist["Label"] == tl.APP_ID and plist["RunAtLoad"] is True, plist
 assert plist["ProgramArguments"][0] == sys.executable and plist["ProgramArguments"][-1] == "--autostart", plist
 tl.sync_autostart([{"folder": d}])
 assert not tl.AUTOSTART.exists()
+import os
+os.environ["XDG_CONFIG_HOME"] = d + "/cfg"                  # a custom config folder reaches the login run
+tl.sync_autostart([{"folder": d, "autostart": True}])
+assert plistlib.loads(tl.AUTOSTART.read_bytes())["EnvironmentVariables"] == {"XDG_CONFIG_HOME": d + "/cfg"}
+assert tl.shell_run("x") == ["zsh", "-lic", "x"]            # interactive, so ~/.zshrc's PATH is there
+tl.IS_MAC = False; assert tl.shell_run("x") == ["bash", "-lc", "x"]; tl.IS_MAC = True
 # loaded on a Mac: the LaunchAgent path, kitty's socket as a file, the Open in texts
 import gi
 real = sys.platform; sys.platform = "darwin"

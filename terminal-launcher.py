@@ -99,8 +99,11 @@ def sync_autostart(sessions):
         return
     script = Path(__file__).resolve()
     if IS_MAC:   # launchd runs it at login, with the Python that runs the launcher now (it has GTK)
-        text = plistlib.dumps({"Label": APP_ID, "ProgramArguments": [sys.executable, str(script), "--autostart"],
-                               "RunAtLoad": True}).decode()
+        agent = {"Label": APP_ID, "ProgramArguments": [sys.executable, str(script), "--autostart"],
+                 "RunAtLoad": True}
+        if os.environ.get("XDG_CONFIG_HOME"):   # launchd starts it without your shell's environment
+            agent["EnvironmentVariables"] = {"XDG_CONFIG_HOME": os.environ["XDG_CONFIG_HOME"]}
+        text = plistlib.dumps(agent).decode()
     else:
         text = (f"[Desktop Entry]\nType=Application\nName={APP_NAME} (start at login)\n"
                 f"Comment=Opens the terminals marked \"Start when I log in\" in {APP_NAME}\n"
@@ -116,6 +119,12 @@ def sync_autostart(sessions):
 def shell():
     """The shell sessions run in: bash, or zsh on a Mac (its own shell; macOS's bash is very old)."""
     return "zsh" if IS_MAC else "bash"
+
+
+def shell_run(inner):
+    """argv that runs `inner` in shell(): a login shell, and on a Mac also interactive, because zsh
+    reads ~/.zshrc (where PATH for agents is often set) only then."""
+    return [shell(), "-lic" if IS_MAC else "-lc", inner]
 
 
 def _osa(text):
@@ -275,7 +284,7 @@ def kitty_attach(entries):
         if IS_MAC and not DRY_RUN:   # a socket file left behind by a kitty that has quit
             Path(KITTY_SOCK[len("unix:"):]).unlink(missing_ok=True)
         _spawn([KITTY, "-o", "allow_remote_control=socket-only", "--listen-on", KITTY_SOCK,
-                "--directory", folder, shell(), "-lc", _inner(first)], folder)
+                "--directory", folder, *shell_run(_inner(first))], folder)
         for _ in range(0 if DRY_RUN else 40):
             time.sleep(0.2)
             if _kitty_alive():
@@ -294,7 +303,7 @@ def kitty_attach(entries):
         try:
             r = subprocess.run([KITTY, "@", "--to", KITTY_SOCK, "launch", "--type=tab",
                                 "--cwd", os.path.expanduser(e["folder"]),
-                                shell(), "-lc", _inner(e)], capture_output=True, text=True, timeout=5)
+                                *shell_run(_inner(e))], capture_output=True, text=True, timeout=5)
             if r.returncode:
                 errs.append(f"{name}: {r.stderr.strip() or 'kitty refused'}")
         except (OSError, subprocess.TimeoutExpired) as ex:
