@@ -419,7 +419,7 @@ def act(app):
         w.cat.pick_up(); w.cat.drag_to(8, 250); w.cat.drop()
         assert w.cat.spot == "beside" and w.cat.target == (8, floor), (w.cat.spot, w.cat.target)
         w.cat.x, w.cat.y, w.cat.target = 8, floor, None; assert w.cat.in_border()
-        w.cat.pick_up(); w.cat.drag_to(g - 30, 300); w.cat.drop()     # over the app's edge: it peeks there
+        w.cat.pick_up(); w.cat.drag_to(g - w.cat.SIZE * 0.4, 300); w.cat.drop()   # over the app's edge: it peeks there
         assert w.cat.spot == "peek", w.cat.spot
         w.cat.pick_up(); w.cat.drag_to(g + 10, 250); w.cat.drop()     # in the app's left margin: it sits
         assert w.cat.spot == "margin", w.cat.spot
@@ -432,6 +432,17 @@ def act(app):
         w.cat.spot = "away"; w.cat.come_back("left")
         assert 0 <= w.cat.x <= g - w.cat.SIZE, ("came back from mid-air", w.cat.x)
         w.cat.size, w.cat.list_box, w.cat.inset = size, box, inset
+        # The edges move under it: a peek for the old edges goes back to the floor (at once while hidden)
+        w.cat.visible, w.cat.spot, w.cat.x, w.cat.inset = False, "peek", -50, g
+        w.cat.size = lambda: (800 + 2 * g, 680)
+        w.cat.settle(); assert w.cat.spot == "floor" and w.cat.x >= g and not w.cat.target, (w.cat.spot, w.cat.x)
+        w.cat.size, w.cat.inset, w.cat.visible = size, inset, True
+        w.cat.asking, w.cat.spot = True, "peek"; w.cat.settle(); assert w.cat.spot == "peek", "moved while asking"
+        w.cat.asking = False
+        # Sent walking while hidden, it walks again once shown (no freeze)
+        w.cat.stop(); w.cat.visible = False; w.cat.go(300, 200, "floor"); w.cat.visible = True; w.cat.start()
+        assert any(t[0] == "frame" for t in w.cat.timers), ("froze after being shown", w.cat.timers)
+        w.cat.stop()
         w.cat.stop()
         w.cat.stop()
         w.cat.start(); assert w.cat.timers, "the cat's timer didn't start"

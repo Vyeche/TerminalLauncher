@@ -3,6 +3,14 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-11-28
+- **A bigger Byte** (about a third bigger), and its speech bubble stands out more: a light tint of
+  your accent color, a border and a stronger shadow. The window opens a little wider so Byte still
+  fits beside the list.
+- Fixed: Byte could stand still after you hid and showed it, and could walk off while asking you
+  something when you turned on **Byte can leave the window**. With that border on, toast buttons
+  over it work now, and Byte says so if the window is too narrow for the border.
+
 ## 2026-11-27
 - **Byte can step outside the window:** turn on **☰ → Byte can leave the window** (off by default)
   and the launcher gets a see-through border on each side, where Byte sits beside the app; you can
