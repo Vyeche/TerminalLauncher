@@ -40,6 +40,7 @@ except ImportError:
 
 APP_ID = "net.vyechi.TerminalLauncher"
 APP_NAME = "Terminal Launcher"
+APP_WIDTH = 920   # wide enough for the list plus a margin on each side that fits Byte (Cat.SIZE + 8)
 _XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 CONFIG = _XDG_CONFIG / "terminal-launcher" / "sessions.json"
 OLD_CONFIG = _XDG_CONFIG / "claude-launcher" / "sessions.json"   # before the rename (Claude Launcher)
@@ -1043,8 +1044,9 @@ row.glow { animation: tl-glow 1300ms ease-out; }
 @keyframes tl-press { 0% { transform: scale(1); } 45% { transform: scale(0.82); } 100% { transform: scale(1); } }
 .press { animation: tl-press 260ms ease-out; }
 .tl-page clamp { margin-bottom: FLOORpx; }
-.cat-bubble { background-color: @popover_bg_color; color: @popover_fg_color; border-radius: 14px;
-              padding: 7px 12px; margin: 4px; box-shadow: 0 1px 4px alpha(black, 0.28);
+.cat-bubble { background-color: mix(@accent_bg_color, @popover_bg_color, 0.86); color: @popover_fg_color;
+              border: 1px solid alpha(@accent_bg_color, 0.6); border-radius: 14px;
+              padding: 7px 12px; margin: 4px; box-shadow: 0 2px 8px alpha(black, 0.4);
               font-style: italic; transition: opacity 400ms ease-out; }
 .cat-bubble.faded { opacity: 0; }
 @keyframes tl-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; }
@@ -1272,7 +1274,7 @@ class Cat:
     peeks in from the edges and now and then goes outside for a while. Only the cat itself takes
     clicks; the bubble and the space around it let them through. `now` and `rng` can be replaced
     (tests pin them). Its timers run only while it's shown."""
-    SIZE = 96
+    SIZE = 128
 
     def __init__(self, overlay, on_pet, now=None, rng=None):
         import random
@@ -1788,6 +1790,21 @@ class Cat:
     def start(self):
         if not any(t[0] == "idle" for t in self.timers):
             self.timers.append(("idle", GLib.timeout_add(1000, self._idle)))
+        if self.target:                               # it was sent somewhere while hidden
+            self._ensure_frames()
+
+    def settle(self):
+        """The app's edges moved (the see-through border came or went): from a spot that only made
+        sense for the old edges, go back to the floor (put it there at once while hidden)."""
+        w, h = self.size()
+        mid, g = self.x + self.SIZE / 2, self.inset
+        if self.held or self.asking or not (self.spot in ("beside", "peek", "away") or mid < g or mid > w - g):
+            return
+        if self.visible:
+            self.wander("floor")
+        else:
+            self.x, self.y = cat_spot("floor", w, h, self.SIZE, self.rng, inset=g)
+            self.spot, self.target, self.path, self.away_until = "floor", None, [], 0.0
 
     def stop(self):
         for _name, tid in self.timers:
@@ -1818,7 +1835,7 @@ class Cat:
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title=APP_NAME, default_width=800, default_height=680)
+        super().__init__(application=app, title=APP_NAME, default_width=APP_WIDTH, default_height=680)
         self.sessions = load_sessions()
         if favorites_first(self.sessions) != self.sessions:   # starred entries live at the top
             self.sessions = favorites_first(self.sessions)
@@ -1973,7 +1990,7 @@ class Window(Adw.ApplicationWindow):
         self.toasts.set_child(self.stage)
         self.set_content(self.toasts)
         self._apply_outside()
-        self.set_default_size(800 + 2 * self._gutter, 680)
+        self.set_default_size(APP_WIDTH + 2 * self._gutter, 680)
         for prop in ("maximized", "fullscreened"):        # full screen or maximized: no border then
             self.connect(f"notify::{prop}", lambda *_: self._apply_outside())
         self.connect("notify::is-active", lambda *_: self._update_input_region(force=True))
@@ -2007,7 +2024,12 @@ class Window(Adw.ApplicationWindow):
         told apart: COSMIC reports a floating window as tiled on all four edges.)"""
         if not (self.outside_on and self.cat_on) or self.is_maximized() or self.is_fullscreen():
             return 0
-        return Cat.SIZE + 16
+        g = Cat.SIZE + 16
+        if not self._gutter and self.get_mapped():    # an open window keeps its width: is there room?
+            need = self.card.measure(Gtk.Orientation.HORIZONTAL, -1)[0] + 2 * g
+            if self.get_width() < need:
+                return 0
+        return g
 
     def _apply_outside(self):
         """Put the border on or take it off. An open window keeps its size (the desktop decides that on
@@ -2020,9 +2042,27 @@ class Window(Adw.ApplicationWindow):
         self.card.set_margin_end(g)
         (self.add_css_class if g else self.remove_css_class)("tl-outside")
         self.cat.inset = g
-        if self.cat.spot == "beside" and not g:      # it was out in the border: back in
-            self.cat.wander("floor")
+        self.cat.settle()                             # a spot for the old edges: back to the floor
         self._update_input_region()
+
+    def _add_toast(self, toast):
+        """Show a toast. With the border on, toasts are as wide as the whole window, so they take
+        clicks too (their buttons may reach out over the border): the click area follows them."""
+        self.toasts.add_toast(toast)
+        toast.connect("dismissed", lambda *_: GLib.timeout_add(350, lambda: self._update_input_region(True) and False))
+        for ms in (60, 400):                          # once it's laid out, and after it slides in
+            GLib.timeout_add(ms, lambda: self._update_input_region(True) and False)
+
+    def _toast_boxes(self):
+        """Where the toasts showing are, as (x, y, w, h) on the window."""
+        out, child = [], self.toasts.get_first_child()
+        while child is not None:
+            if child is not self.stage and child.get_mapped():
+                ok, b = child.compute_bounds(self)
+                if ok and b.get_width() > 0:
+                    out.append((b.get_x(), b.get_y(), b.get_width(), b.get_height()))
+            child = child.get_next_sibling()
+        return out
 
     def do_size_allocate(self, width, height, baseline):
         Adw.ApplicationWindow.do_size_allocate(self, width, height, baseline)
@@ -2050,6 +2090,8 @@ class Window(Adw.ApplicationWindow):
                             (stage.get_x(), stage.get_y()), self.get_surface_transform(),
                             (self.cat.x, self.cat.y) if self.cat_on else None, Cat.SIZE,
                             self.cat.bubble_box if self.cat_on and self.cat.asking else None)
+        sx, sy = self.get_surface_transform()
+        rects += [(math.floor(x + sx), math.floor(y + sy), math.ceil(w), math.ceil(h)) for x, y, w, h in self._toast_boxes()]
         if rects == self._region_rects and not force:
             return
         self._region_rects = rects
@@ -2085,7 +2127,7 @@ class Window(Adw.ApplicationWindow):
         GLib.timeout_add(250, go)
 
     def _toast(self, msg):
-        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(msg), timeout=3))
+        self._add_toast(Adw.Toast(title=GLib.markup_escape_text(msg), timeout=3))
 
     def _rebuild(self, flash=None):
         """Build the list again: starred entries in Favorites at the top, the rest under Terminals.
@@ -2222,7 +2264,7 @@ class Window(Adw.ApplicationWindow):
             if button:
                 t.set_button_label(button)
                 t.connect("button-clicked", lambda *_: on_click())
-            self.toasts.add_toast(t)
+            self._add_toast(t)
         self._later_sound("tip")
         return True
 
@@ -2395,7 +2437,7 @@ class Window(Adw.ApplicationWindow):
             save_setting("tips_seen", list(seen) + [key])
             t = Adw.Toast(title=GLib.markup_escape_text(text), timeout=8, button_label=label)
             t.connect("button-clicked", lambda *_: cb())
-            self.toasts.add_toast(t)
+            self._add_toast(t)
             self._later_sound("tip")
             return True
         self._declined = getattr(self, "_declined", set())
@@ -2428,13 +2470,20 @@ class Window(Adw.ApplicationWindow):
         elif name == "outside":
             self.outside_on = on
             self._apply_outside()
-            if on and self.cat_on and self._gutter:   # once the window has grown: show it off
-                GLib.timeout_add(400, lambda: self.cat.wander("beside") and False)
+            if on and self.cat_on and not self._gutter and not (self.is_maximized() or self.is_fullscreen()):
+                self._say("look", "There isn't room for me out there. Make the window wider, then try again.")
+            def show_off():                           # step out to show the border, unless it's busy
+                c = self.cat
+                if self._gutter and c.visible and not (c.asking or c.held):
+                    c.wander("beside")
+                return False
+            if on and self.cat_on and self._gutter:
+                GLib.timeout_add(400, show_off)
         else:
             self.cat_on = on
+            self._apply_outside()                     # first, so a hidden cat isn't sent walking
             self.cat.set_visible(on)
             (self.cat.start if on else self.cat.stop)()
-            self._apply_outside()
 
     def _index(self, entry):
         return next((k for k, s in enumerate(self.sessions) if s is entry), None)
@@ -2709,7 +2758,7 @@ class Window(Adw.ApplicationWindow):
             t = Adw.Toast(title=GLib.markup_escape_text(f"Opened {short_path(entry['folder'])}"),
                           button_label="Keep in list", timeout=6)
             t.connect("button-clicked", lambda *_: self._save_quick(entry))
-            self.toasts.add_toast(t)
+            self._add_toast(t)
         dlg.select_folder(self, None, done)
 
     def _save_quick(self, entry):
