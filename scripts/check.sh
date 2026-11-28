@@ -158,6 +158,11 @@ px, _ = tl.cat_spot("peek", W, H, S, r, side="right"); assert W - S < px < W, px
 assert tl.cat_spot("outside", W, H, S, r, side="right")[0] > W and tl.cat_spot("outside", W, H, S, r, side="left")[0] < -S
 assert all(tl.cat_spot("floor", W, H, S, r, side="right")[0] >= W / 2 for _ in range(50)), "scoot right stays right"
 assert all(tl.cat_spot("floor", W, H, S, r, side="left")[0] <= W / 2 - S for _ in range(50)), "scoot left clears the middle"
+for ptr in (W / 2 - 4, W / 2 + 30, 40, W - 40):   # a scoot never ends under the pointer (CodeRabbit, PR #6)
+    sd = "right" if ptr < W / 2 else "left"
+    for _ in range(50):
+        sx, _ = tl.cat_spot("floor", W, H, S, r, side=sd, avoid=ptr)
+        assert not (sx <= ptr <= sx + S), (ptr, sx)
 # With a see-through border (inset) around the app: the floor and peeks keep to the app, "beside" is out
 # in the border, and margins are measured from the app's edge
 G = S + 16
@@ -196,6 +201,53 @@ EOF
 if command -v desktop-file-validate >/dev/null; then
   check "desktop-file-validate the login entry" desktop-file-validate "$XDG_CONFIG_HOME/autostart/net.vyechi.TerminalLauncher.desktop"
 else skip "desktop-file-validate (not installed)"; fi
+
+echo "macOS (tried here by switching the app into Mac mode; nothing runs osascript or launchd)"
+python3 - "$APP" <<'EOF' && ok "Terminal.app, iTerm2 tabs, a LaunchAgent, zsh, no Move to monitor" || bad "macOS paths"
+import contextlib, importlib.util, io, plistlib, sys, tempfile
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+tl.IS_MAC, tl.DRY_RUN = True, True
+d = tempfile.mkdtemp()
+# Terminal.app: one osascript line that cds there and runs the session in your own shell (zsh)
+argv = tl.terminal_argv(d, tl._inner({"kind": "terminal", "folder": d}))
+assert argv[0] == "osascript" and 'tell application "Terminal" to do script "cd ' in argv[2], argv
+assert argv[2].endswith('exec zsh"'), argv
+assert tl._osa('say "hi" \\ bye') == '"say \\"hi\\" \\\\ bye"', tl._osa('say "hi" \\ bye')
+# tabs: iTerm2 if it's there (one window, a tab each); without it, a Terminal window each
+e1 = {"name": "a", "folder": d, "kind": "claude"}
+e2 = {"name": "b", "folder": d, "kind": "command", "command": "echo 'x \"y\"'"}
+for iterm, want in ((d, "create tab with default profile"), (None, 'tell application "Terminal" to do script')):
+    tl.ITERM, out = iterm, io.StringIO()
+    with contextlib.redirect_stdout(out):
+        assert tl.launch_tabs([e1, e2]) == []
+    assert want in out.getvalue(), out.getvalue()
+    assert ('tell application "iTerm"' in out.getvalue()) == bool(iterm), out.getvalue()
+# start at login: a LaunchAgent with this Python, the script and --autostart; gone when nothing is marked
+tl.AUTOSTART = tl.Path(d) / "LaunchAgents" / "net.vyechi.TerminalLauncher.plist"
+tl.sync_autostart([{"folder": d, "autostart": True}])
+plist = plistlib.loads(tl.AUTOSTART.read_bytes())
+assert plist["Label"] == tl.APP_ID and plist["RunAtLoad"] is True, plist
+assert plist["ProgramArguments"][0] == sys.executable and plist["ProgramArguments"][-1] == "--autostart", plist
+tl.sync_autostart([{"folder": d}])
+assert not tl.AUTOSTART.exists()
+# loaded on a Mac: the LaunchAgent path, kitty's socket as a file, the Open in texts
+import gi
+real = sys.platform; sys.platform = "darwin"
+try:
+    spec2 = importlib.util.spec_from_file_location("tl_mac", sys.argv[1]); mac = importlib.util.module_from_spec(spec2)
+    spec2.loader.exec_module(mac)
+finally:
+    sys.platform = real
+assert mac.IS_MAC and mac.AUTOSTART == mac.Path.home() / "Library" / "LaunchAgents" / "net.vyechi.TerminalLauncher.plist", mac.AUTOSTART
+assert mac.KITTY_SOCK.startswith("unix:/") and "@" not in mac.KITTY_SOCK, mac.KITTY_SOCK
+assert "iTerm2" in dict((m[0], m[2]) for m in mac.MODE_ROWS)["tabs"], mac.MODE_ROWS
+# kitty sessions run in zsh too; Move to monitor is Linux only (its row is hidden)
+assert tl.shell() == "zsh" and tl._inner({"kind": "claude", "folder": d}).endswith("exec zsh")
+tl.save_setting("move_to_monitor", "down")
+assert tl.load_monitor() == "", "Move to monitor on a Mac"
+tl.save_setting("move_to_monitor", "")
+EOF
 
 echo "Privacy (this repo is public)"
 cd "$REPO"
@@ -413,6 +465,14 @@ def act(app):
         assert w.cat.spot == "floor" and w.cat.target == (350, floor) and w.cat.speed > tl.CAT_SPEED
         w.cat.drag_to(-9999, -9999); assert w.cat.x >= -w.cat.SIZE * 0.6 and w.cat.y >= -w.cat.SIZE * 0.2, "lost off the window"
         w.cat.drop()
+        for px in (395, 430, 60, 760):    # the pointer rests on it: it moves all the way clear (CodeRabbit, PR #6)
+            w.cat.x, w.cat.y, w.cat.target, w.cat.spot = px - 40, floor, None, "floor"
+            w.cat.pointer_x = px; w.cat._scoot()
+            tx = w.cat.target[0] if w.cat.target else w.cat.x
+            assert not (tx <= px <= tx + w.cat.SIZE), ("still under the pointer", px, tx)
+        tl.IS_MAC = True; mw = tl.Window(app); tl.IS_MAC = False   # on a Mac: no Move to monitor row
+        assert not mw.monitor_row.get_visible(), "Move to monitor shown on a Mac"
+        mw.cat.stop(); mw.destroy()
         # ... and with the see-through border: let go out there, it drops to the floor beside the app
         g = w.cat.SIZE + 16
         w.cat.size, w.cat.list_box, w.cat.inset = (lambda: (800 + 2 * g, 680)), (lambda: (g + 120, 200, 560, 300)), g

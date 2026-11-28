@@ -65,7 +65,7 @@ import xinput  # noqa: E402
 
 DISPLAY = os.environ.get("DISPLAY_NUM", ":98")
 TITLE = "Terminal Launcher"             # the main window's title
-WIN_W, WIN_H = 760, 960                 # the main window (logical px): 8 rows above the cat's bar, and
+WIN_W, WIN_H = 920, 960                 # the main window (logical px, the app's APP_WIDTH): 8 rows, room for Byte beside the list, and
                                         # wide enough for the Open in list (it reaches past the rows)
 MAX_SCALE = 2                           # the tour is recorded at 2x
 DLG_W, DLG_H = 580, min(780, WIN_H - 18)    # the Add/Edit dialog, centered over the main window
@@ -741,6 +741,21 @@ def scene_stills(r):
         """Byte walks into the right margin; its greeting is still up (it lasts 12 s)."""
         r.cat_cmd("wander", kind="margin", side="right")
         st = r.wait_cat()
+
+        def covers(st):   # the bubble hides a row's buttons (a ☆, ⋮ or ▶)?
+            bx, by, bw, bh = st.get("bubble") or (0, 0, 0, 0)
+            for e in r.layout():
+                if e["win"] == TITLE and e.get("row") and e.get("type") in (
+                        "GtkToggleButton", "GtkMenuButton", "GtkButton", "GtkCheckButton"):
+                    x, y, w, h = e["box"]
+                    if x < bx + bw and bx < x + w and y < by + bh and by < y + h:
+                        return True
+            return False
+        y = st.get("y", 0)
+        while covers(st) and y < WIN_H - 160:   # step down the margin until the bubble is clear
+            y += 20
+            r.cat_cmd("go", x=st["x"], y=y, spot="margin")
+            st = r.wait_cat()
         time.sleep(0.4)
         if not r.cat_state().get("bubble_shown"):
             log("WARNING: Byte's bubble had faded before the still")
@@ -899,8 +914,11 @@ def scene_cat(r):
     st = r.wait_cat()
     log(f"cat: in the margin {st.get('x')},{st.get('y')}")
     time.sleep(0.4)
-    pet(r)
-    time.sleep(1.6)
+    pet(r)                                            # it asks "What can I do for you?"
+    time.sleep(1.4)
+    r.click(*r.at(type="GtkButton", icon="window-close-symbolic", pop=False), t=0.35)   # × : not now
+    r.glide(*r.park(), t=0.3)
+    time.sleep(0.3)
     r.cat_cmd("wander", kind="outside", side="right")    # "Back in a bit."
     r.wait_cat()
     time.sleep(0.6)

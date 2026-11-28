@@ -4,12 +4,19 @@ Changes you'd notice, newest first. To get them: `git pull` in your clone, then 
 launcher (see [Installing](Installing#updating)).
 
 ## 2026-11-28
+- **macOS, first try:** `bash install.sh` makes a Terminal Launcher app in `~/Applications`; kitty,
+  iTerm2 tabs and Terminal.app windows, a LaunchAgent for start at login, zsh and `afplay`. Not yet
+  tried on a real Mac. See [On a Mac](Installing#on-a-mac).
+- **New screenshots and GIFs** with the bigger Byte.
 - **A bigger Byte** (about a third bigger), and its speech bubble stands out more: a light tint of
   your accent color, a border and a stronger shadow. The window opens a little wider so Byte still
   fits beside the list.
+- **Cuter cat sounds:** Byte's meow, a quick "mew?", a soft purr and "mew… mew?" sound like a
+  little cat now, not a spooky "ooo". `python3 terminal-launcher.py --sounds` plays them.
 - Fixed: Byte could stand still after you hid and showed it, and could walk off while asking you
   something when you turned on **Byte can leave the window**. With that border on, toast buttons
-  over it work now, and Byte says so if the window is too narrow for the border.
+  over it work now, and Byte says so if the window is too narrow for the border. When you rest the
+  pointer on Byte, it now moves all the way out from under it.
 
 ## 2026-11-27
 - **Byte can step outside the window:** turn on **☰ → Byte can leave the window** (off by default)

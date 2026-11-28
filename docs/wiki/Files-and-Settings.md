@@ -8,6 +8,7 @@ stored in the cloned folder.
 | `~/.config/terminal-launcher/sessions.json` | your list |
 | `~/.config/terminal-launcher/settings.json` | the **Open in** choice |
 | `~/.config/autostart/net.vyechi.TerminalLauncher.desktop` | the login entry, only while some entry is marked ([Start at login](Start-At-Login)) |
+| `~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist` | the same on a Mac |
 | `~/.local/share/applications/net.vyechi.TerminalLauncher.desktop` | the app-menu entry, written by `install.sh` |
 | `~/.cache/terminal-launcher/launcher.log` | one line per login start |
 

@@ -11,6 +11,8 @@ it writes is per user.
   - `gnome-terminal` for **One new window** (one window with a tab for each)
   - `cosmic-term` for **Separate windows** (GNOME Terminal or `x-terminal-emulator` also work)
 
+On a Mac, see [On a Mac](#on-a-mac) below.
+
 Pop!_OS 24.04 COSMIC and recent Ubuntu and Fedora GNOME desktops already have the GTK parts. If not:
 
 | Distro | Command |
@@ -90,3 +92,24 @@ Two things to know:
   rm -r ~/.config/terminal-launcher ~/.cache/terminal-launcher
   ```
   Then delete the cloned folder.
+
+## On a Mac
+New, and **not yet tried on a real Mac**: please open an issue if something doesn't work.
+
+```bash
+brew install gtk4 libadwaita pygobject3 py3cairo     # GTK from Homebrew (https://brew.sh)
+git clone https://github.com/Vyeche/TerminalLauncher.git
+cd TerminalLauncher
+bash install.sh            # makes ~/Applications/Terminal Launcher.app
+bash install.sh remove     # removes the app and the login entry (keeps your list)
+```
+What's different on a Mac:
+- **My kitty window**: kitty from Homebrew or `/Applications/kitty.app`; the launcher's socket is a
+  file in your private temp folder (macOS has no `@` sockets).
+- **One new window**: one iTerm2 window with a tab for each. Without iTerm2, separate Terminal windows.
+- **Separate windows**: Terminal.app. The first time, macOS asks whether Terminal Launcher may
+  control Terminal (or iTerm2): allow it.
+- Sessions run in **zsh** (macOS's own shell) instead of bash.
+- **Start when I log in** is a LaunchAgent: `~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist`.
+- **Move to monitor** isn't there (it uses a Linux keyboard device). Sounds play with `afplay`.
+- **Byte can leave the window** may not work.

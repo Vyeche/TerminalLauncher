@@ -16,6 +16,8 @@ import array
 import json
 import math
 import os
+import plistlib
+import random
 import shlex
 import shutil
 import subprocess
@@ -39,12 +41,14 @@ except ImportError:
     HAVE_CAIRO = False
 
 APP_ID = "net.vyechi.TerminalLauncher"
+IS_MAC = sys.platform == "darwin"   # macOS: Terminal.app or iTerm2, a LaunchAgent, afplay, zsh; no Move to monitor
 APP_NAME = "Terminal Launcher"
 APP_WIDTH = 920   # wide enough for the list plus a margin on each side that fits Byte (Cat.SIZE + 8)
 _XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 CONFIG = _XDG_CONFIG / "terminal-launcher" / "sessions.json"
 OLD_CONFIG = _XDG_CONFIG / "claude-launcher" / "sessions.json"   # before the rename (Claude Launcher)
-AUTOSTART = _XDG_CONFIG / "autostart" / f"{APP_ID}.desktop"
+AUTOSTART = (Path.home() / "Library" / "LaunchAgents" / f"{APP_ID}.plist" if IS_MAC
+             else _XDG_CONFIG / "autostart" / f"{APP_ID}.desktop")
 LOG = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "terminal-launcher" / "launcher.log"
 PROJECTS = Path.home() / ".claude" / "projects"
 DRY_RUN = False   # --dry-run: print what would be started instead of starting it
@@ -87,16 +91,21 @@ def save_sessions(sessions):
 
 
 def sync_autostart(sessions):
-    """Keep one login entry in ~/.config/autostart: there while any entry is marked to start at
-    login, gone when none is. It runs this script with --autostart."""
+    """Keep one login entry in ~/.config/autostart (on a Mac, a LaunchAgent in ~/Library/LaunchAgents):
+    there while any entry is marked to start at login, gone when none is. It runs this script with
+    --autostart."""
     if not any(s.get("autostart") for s in sessions):
         AUTOSTART.unlink(missing_ok=True)
         return
     script = Path(__file__).resolve()
-    text = (f"[Desktop Entry]\nType=Application\nName={APP_NAME} (start at login)\n"
-            f"Comment=Opens the terminals marked \"Start when I log in\" in {APP_NAME}\n"
-            f"Exec=python3 \"{script}\" --autostart\nIcon={script.parent / 'assets' / 'terminal-launcher.svg'}\n"
-            "Terminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
+    if IS_MAC:   # launchd runs it at login, with the Python that runs the launcher now (it has GTK)
+        text = plistlib.dumps({"Label": APP_ID, "ProgramArguments": [sys.executable, str(script), "--autostart"],
+                               "RunAtLoad": True}).decode()
+    else:
+        text = (f"[Desktop Entry]\nType=Application\nName={APP_NAME} (start at login)\n"
+                f"Comment=Opens the terminals marked \"Start when I log in\" in {APP_NAME}\n"
+                f"Exec=python3 \"{script}\" --autostart\nIcon={script.parent / 'assets' / 'terminal-launcher.svg'}\n"
+                "Terminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
     if AUTOSTART.exists() and AUTOSTART.read_text() == text:
         return
     AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
@@ -104,8 +113,31 @@ def sync_autostart(sessions):
 
 
 # ---------- launching ----------
+def shell():
+    """The shell sessions run in: bash, or zsh on a Mac (its own shell; macOS's bash is very old)."""
+    return "zsh" if IS_MAC else "bash"
+
+
+def _osa(text):
+    """text as an AppleScript string."""
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _osascript(lines):
+    return ["osascript"] + [a for line in lines for a in ("-e", line)]
+
+
+ITERM = next((p for p in (Path("/Applications/iTerm.app"), Path.home() / "Applications" / "iTerm.app")
+              if p.exists()), None)
+
+
 def terminal_argv(folder, inner):
-    """argv that opens a terminal in `folder` running bash -lc `inner`."""
+    """argv that opens a terminal in `folder` running bash -lc `inner` (on a Mac: a Terminal.app
+    window, which runs your login shell)."""
+    if IS_MAC:
+        line = f"cd {shlex.quote(folder)} && {inner}"
+        return _osascript([f'tell application "Terminal" to do script {_osa(line)}',
+                           'tell application "Terminal" to activate'])
     if shutil.which("cosmic-term"):
         return ["cosmic-term", "-w", folder, "--", "bash", "-lc", inner]
     if shutil.which("gnome-terminal"):
@@ -125,14 +157,14 @@ AGENTS = {  # kind: (label, command for a new session, command to resume session
 def _inner(entry):
     kind = entry.get("kind", "claude")
     if kind == "terminal":
-        return "exec bash"
+        return f"exec {shell()}"
     if kind == "command":
         cmd = (entry.get("command") or "").strip() or "true"
-        return f"{cmd}; echo; echo '[Command finished. This is a normal shell now.]'; exec bash"
+        return f"{cmd}; echo; echo '[Command finished. This is a normal shell now.]'; exec {shell()}"
     label, new, resume = AGENTS.get(kind, AGENTS["claude"])
     sid = (entry.get("session") or "").strip()
     cmd = resume.format(sid=shlex.quote(sid)) if sid else new
-    return f"{cmd}; echo; echo '[{label} exited. This is a normal shell now.]'; exec bash"
+    return f"{cmd}; echo; echo '[{label} exited. This is a normal shell now.]'; exec {shell()}"
 
 
 def describe(entry):
@@ -172,12 +204,24 @@ def launch(entry):
 
 
 def launch_tabs(entries):
-    """Open several sessions as tabs of ONE new terminal window (GNOME Terminal; COSMIC Terminal
-    can't be told to open tabs from outside). Returns a list of error strings."""
+    """Open several sessions as tabs of ONE new terminal window (GNOME Terminal, or iTerm2 on a Mac;
+    COSMIC Terminal and Terminal.app can't be told to open tabs from outside, so they get separate
+    windows). Returns a list of error strings."""
     ok = [e for e in entries if os.path.isdir(os.path.expanduser(e["folder"]))]
     errs = [f"Folder not found: {e['folder']}" for e in entries if e not in ok]
     if not ok:
         return errs or ["Nothing to open"]
+    if IS_MAC:
+        if not ITERM:
+            return errs + [x for x in (launch(e) for e in ok) if x]
+        lines = [f"cd {shlex.quote(os.path.expanduser(e['folder']))} && {_inner(e)}" for e in ok]
+        script = ['tell application "iTerm"', "activate", "set w to (create window with default profile)",
+                  f"tell current session of w to write text {_osa(lines[0])}"]
+        for line in lines[1:]:
+            script += ["tell w to set t to (create tab with default profile)",
+                       f"tell current session of t to write text {_osa(line)}"]
+        _spawn(_osascript(script + ["end tell"]), os.path.expanduser(ok[0]["folder"]))
+        return errs
     if not shutil.which("gnome-terminal"):
         return errs + [x for x in (launch(e) for e in ok) if x]   # fall back to separate windows
     argv = ["gnome-terminal", "--window"]
@@ -196,10 +240,16 @@ def launch_tabs(entries):
 # The socket keeps its old name from before the rename (Claude Launcher), so a kitty window that is
 # already open, and scripts that talk to it (kitty-relaunch.sh in NineLives), keep working.
 # Tabs get no fixed title, so Claude's live title (with its working spinner) shows on each tab.
-KITTY_SOCK = "unix:@claude-launcher-kitty"
-# Prefer the official kitty build (newer: drag tabs, auto light/dark) over the older apt one.
-_KITTY_APP = Path.home() / ".local" / "kitty.app" / "bin" / "kitty"
-KITTY = str(_KITTY_APP) if _KITTY_APP.exists() else (shutil.which("kitty") or "kitty")
+# macOS has no abstract sockets ("@"), so there it's a file in your private temp folder.
+KITTY_SOCK = ("unix:" + os.path.join(os.environ.get("TMPDIR") or "/tmp", "claude-launcher-kitty") if IS_MAC
+              else "unix:@claude-launcher-kitty")
+# Prefer the official kitty build (newer: drag tabs, auto light/dark) over the older apt one; on a
+# Mac, kitty.app isn't on PATH.
+_KITTY_APP = next((p for p in (Path.home() / ".local" / "kitty.app" / "bin" / "kitty",
+                               Path("/Applications/kitty.app/Contents/MacOS/kitty"),
+                               Path.home() / "Applications" / "kitty.app" / "Contents" / "MacOS" / "kitty")
+                   if p.exists()), None)
+KITTY = str(_KITTY_APP) if _KITTY_APP else (shutil.which("kitty") or "kitty")
 
 
 def _kitty_alive():
@@ -213,7 +263,7 @@ def _kitty_alive():
 def kitty_attach(entries):
     """Add entries as tabs to the launcher's open kitty window, starting one if needed."""
     if not (os.path.exists(KITTY) or shutil.which(KITTY)):
-        return ["kitty isn't installed yet: sudo apt install kitty"]
+        return ["kitty isn't installed yet: " + ("brew install --cask kitty" if IS_MAC else "sudo apt install kitty")]
     ok = [e for e in entries if os.path.isdir(os.path.expanduser(e["folder"]))]
     errs = [f"Folder not found: {e['folder']}" for e in entries if e not in ok]
     if not ok:
@@ -222,8 +272,10 @@ def kitty_attach(entries):
     if not _kitty_alive():
         first = ok[0]
         folder = os.path.expanduser(first["folder"])
+        if IS_MAC and not DRY_RUN:   # a socket file left behind by a kitty that has quit
+            Path(KITTY_SOCK[len("unix:"):]).unlink(missing_ok=True)
         _spawn([KITTY, "-o", "allow_remote_control=socket-only", "--listen-on", KITTY_SOCK,
-                "--directory", folder, "bash", "-lc", _inner(first)], folder)
+                "--directory", folder, shell(), "-lc", _inner(first)], folder)
         for _ in range(0 if DRY_RUN else 40):
             time.sleep(0.2)
             if _kitty_alive():
@@ -242,7 +294,7 @@ def kitty_attach(entries):
         try:
             r = subprocess.run([KITTY, "@", "--to", KITTY_SOCK, "launch", "--type=tab",
                                 "--cwd", os.path.expanduser(e["folder"]),
-                                "bash", "-lc", _inner(e)], capture_output=True, text=True, timeout=5)
+                                shell(), "-lc", _inner(e)], capture_output=True, text=True, timeout=5)
             if r.returncode:
                 errs.append(f"{name}: {r.stderr.strip() or 'kitty refused'}")
         except (OSError, subprocess.TimeoutExpired) as ex:
@@ -298,6 +350,8 @@ _KEYS = {"meta": 125, "shift": 42, "alt": 56, "up": 103, "down": 108, "left": 10
 
 
 def load_monitor():
+    if IS_MAC:   # it presses COSMIC's shortcut through /dev/uinput: Linux only
+        return ""
     m = load_settings().get("move_to_monitor") or ""
     return m if m in dict(MONITOR_ROWS) else ""
 
@@ -447,10 +501,10 @@ def recent_sessions(limit=30):
 
 # ---------- sounds ----------
 # A few tiny, quiet tones, made here (no sound files, no dependencies) the first time they're needed
-# and kept in ~/.cache/terminal-launcher/sounds/. They play with whichever of pw-play, paplay or aplay
+# and kept in ~/.cache/terminal-launcher/sounds/. They play with whichever of pw-play, paplay, aplay or afplay (macOS)
 # is installed. Off with ☰ → Sounds, or with the desktop's own "event sounds" switch.
 SOUND_DIR = LOG.parent / "sounds"
-SOUND_VERSION = 5   # bump when the notes change, so the cached files are made again
+SOUND_VERSION = 7   # bump when the notes change, so the cached files are made again
 SOUND_PEAK = 0.18   # of full scale (about -15 dBFS): a soft tick, never an alert
 SOUNDS = {  # name: notes as (start s, frequency Hz, length s, loudness 0..1[, glide to Hz])
     "star": [(0.0, 784, 0.16, 1.0), (0.07, 1175, 0.24, 0.8)],                       # G5 → D6, up
@@ -465,15 +519,16 @@ SOUNDS = {  # name: notes as (start s, frequency Hz, length s, loudness 0..1[, g
 }
 
 
-def warm(buf, rate=44100):
-    """Make a sound rounder and cosier: soften the highs (a gentle low-pass) and add a tiny room (two
-    quiet echoes), so it doesn't sound dry or sharp."""
+def warm(buf, rate=44100, soft=0.28, room=True):
+    """Make a sound rounder and cosier: soften the highs (a gentle low-pass; soft=0.28 is roughly
+    2.3 kHz, higher lets more through) and add a tiny room (two quiet echoes), so it doesn't sound dry
+    or sharp."""
     out, lp = [], 0.0
     for x in buf:
-        lp += 0.28 * (x - lp)                       # roughly a 2.5 kHz low-pass
+        lp += soft * (x - lp)
         out.append(lp)
     out += [0.0] * int(0.09 * rate)
-    for delay, gain in ((0.031, 0.18), (0.067, 0.09)):
+    for delay, gain in ((0.031, 0.18), (0.067, 0.09)) if room else ():
         d = int(delay * rate)
         for k in range(len(out) - 1, d - 1, -1):
             out[k] += gain * out[k - d]
@@ -502,63 +557,110 @@ def synth(notes, rate=44100):
     return [x / peak * SOUND_PEAK for x in buf]
 
 
-def _toon(notes, rate=44100):
-    """A cute, cartoon voice: clean round tones (a sine with a quiet octave, no noise) that glide and
-    wobble a little, like a toy or a cozy game character. notes: [(start s, length s, pitch from,
-    pitch to, loudness)]; each note eases in and out and gets a gentle vibrato."""
-    total = max(st + ln for st, ln, *_ in notes) + 0.02
+def _voice(syllables, rate=44100, seed=7):
+    """A small cat voice: a buzzy vocal source (harmonics of the pitch, softer as they go up) shaped by
+    three mouth resonances that move, so it says "m-e-o-w" instead of humming. No vibrato, a little
+    natural wobble and a breath of air, a quick start and a soft end, which keeps it a cat, not a ghost.
+    syllables: [(start s, length s, pitch [(at 0..1, Hz)], mouth [(at 0..1, (F1, F2, F3))], loudness,
+    trill Hz or 0 (a rolled "rrr" over the first half))]."""
+    rng = random.Random(seed)
+    total = max(s[0] + s[1] for s in syllables) + 0.03
     out = [0.0] * int(total * rate)
-    for st, ln, f_a, f_b, amp in notes:
-        s0, n, phase = int(st * rate), int(ln * rate), 0.0
+
+    def along(points, x):
+        for (xa, va), (xb, vb) in zip(points, points[1:]):
+            if x <= xb:
+                u = (x - xa) / ((xb - xa) or 1)
+                u = u * u * (3 - 2 * u)
+                return va + (vb - va) * u if not isinstance(va, tuple) else tuple(a + (b - a) * u for a, b in zip(va, vb))
+        return points[-1][1]
+
+    for start, length, pitch, mouth, amp, trill in syllables:
+        s0, n = int(start * rate), int(length * rate)
+        phase, wob, wob_to, air = 0.0, 0.0, 0.0, 0.0
+        gains = []
         for k in range(n):
             t, x = k / rate, k / max(1, n - 1)
-            ease = x * x * (3 - 2 * x)
-            f = (f_a + (f_b - f_a) * ease) * (1 + 0.012 * math.sin(2 * math.pi * 7 * t))
-            phase += 2 * math.pi * f / rate
-            env = min(1.0, t / 0.025) * min(1.0, (ln - t) / 0.09) ** 1.5
-            out[s0 + k] += amp * env * (math.sin(phase) + 0.15 * math.sin(2 * phase))
+            if k % 64 == 0:                                   # the slow parts, every 1.5 ms
+                if k % 1323 == 0:
+                    wob_to = rng.uniform(-0.015, 0.015)       # a tiny natural wobble in the pitch
+                f0 = along(pitch, x)
+                forms = along(mouth, x)
+                top = int(5200 / f0)
+                gains = []
+                for h in range(1, top + 1):
+                    fh = h * f0
+                    res = sum(g / (1 + ((fh - fm) / bw) ** 2)
+                              for fm, bw, g in zip(forms, (110, 160, 260), (1.0, 0.7, 0.3)))
+                    gains.append(res / h ** 0.9)
+            wob += (wob_to - wob) * 0.002
+            phase += 2 * math.pi * f0 * (1 + wob) / rate
+            env = min(1.0, t / 0.02) * min(1.0, (length - t) / (0.35 * length)) ** 1.6
+            if trill and x < 0.5:
+                env *= 1 - 0.55 * (0.5 + 0.5 * math.cos(2 * math.pi * trill * t)) * (1 - x / 0.5)
+            air += 0.25 * (rng.uniform(-1, 1) - air)          # a breath of air, low-passed
+            v = sum(g * math.sin(h * phase) for h, g in enumerate(gains, 1))
+            out[s0 + k] += amp * env * (v + 0.05 * air)
     return out
+
+
+CAT_M = (450, 1300, 3000)  # closed mouth: "m", "rr"
+CAT_E = (750, 2300, 3600)  # "e"
+CAT_A = (1050, 1800, 3300)  # "a", wide open
+CAT_O = (650, 1150, 3000)  # "ow", rounding
 
 
 def _meow():
-    """A cute "mew~": a soft squeak that rises, settles, and a little "nya" on top."""
-    return _toon([(0.0, 0.34, 590, 790, 1.0), (0.30, 0.20, 750, 670, 0.85), (0.56, 0.17, 850, 900, 0.6)])
+    """A kitten's "mew": starts in the nose (m), opens up (e-a) and rounds off (ow), the pitch rising a
+    little and settling."""
+    return _voice([(0.0, 0.5, [(0, 620), (0.3, 900), (0.65, 860), (1, 600)],
+                    [(0, CAT_M), (0.18, CAT_E), (0.5, CAT_A), (1, CAT_O)], 1.0, 0)])
 
 
 def _chirp():
-    """A bubbly "mrrp?": two quick notes going up, like a question."""
-    return _toon([(0.0, 0.12, 540, 660, 0.9), (0.12, 0.18, 690, 900, 1.0)])
+    """A quick "mew?": short and high, the pitch going up like a question."""
+    return _voice([(0.0, 0.2, [(0, 700), (0.5, 850), (1, 1100)], [(0, CAT_M), (0.35, CAT_E), (1, CAT_A)], 1.0, 0)])
 
 
 def _babble():
-    """Chirpy little blips that bounce up and down, like the talking in cozy games, ending lower."""
-    pitches = (690, 810, 630, 870, 750, 900, 720, 600)
-    notes, t = [], 0.0
-    for i, f in enumerate(pitches):
-        ln = 0.075 if i % 3 else 0.105
-        notes.append((t, ln, f, f * (1.08 if i % 2 else 0.94), 0.8))
-        t += ln + 0.035
-    return _toon(notes)
+    """Chatter: "mew… mew?", two little meows, the second one asking."""
+    return _voice([(0.0, 0.28, [(0, 640), (0.35, 860), (1, 640)],
+                    [(0, CAT_M), (0.2, CAT_E), (0.55, CAT_A), (1, CAT_O)], 1.0, 0),
+                   (0.36, 0.34, [(0, 660), (0.5, 760), (1, 1000)],
+                    [(0, CAT_M), (0.25, CAT_E), (0.7, CAT_A), (1, CAT_E)], 0.9, 0)])
 
 
-def _purr(rate=44100):
-    """A soft, gentle purr: a warm hum that rises and falls in three breaths (no rumble)."""
-    out = []
-    breaths = ((0.0, 0.6, 1.0), (0.68, 1.28, 0.8), (1.36, 1.96, 0.9))
-    for k in range(int(2.0 * rate)):
+def _purr(rate=44100, seed=3):
+    """A soft purr: breath (low-passed noise) in gentle thumps about 25 times a second, breathing out
+    and then, quieter and a touch slower, in. A real purr is air, not a tone."""
+    rng = random.Random(seed)
+    n = int(1.9 * rate)
+    noise = [rng.uniform(-1, 1) for _ in range(n)]
+    for _ in range(2):                                    # two gentle low-passes: a soft, dark hush
+        y, smooth = 0.0, []
+        for x in noise:
+            y += 0.04 * (x - y)
+            smooth.append(y)
+        noise = smooth
+    out, ph = [0.0] * n, 0.0
+    for k in range(n):
         t = k / rate
-        breath = sum(g * math.sin(math.pi * (t - a) / (b - a)) for a, b, g in breaths if a <= t < b)
-        pulse = 0.7 + 0.3 * math.sin(2 * math.pi * 18 * t)
-        out.append(breath * pulse * (math.sin(2 * math.pi * 196 * t) + 0.35 * math.sin(2 * math.pi * 392 * t)))
+        for a, b, g, hz in ((0.0, 0.85, 1.0, 26), (0.9, 1.85, 0.6, 22)):   # out, in
+            if a <= t < b:
+                ph += hz / rate
+                pulse = (0.5 - 0.5 * math.cos(2 * math.pi * ph)) ** 3
+                out[k] = g * math.sin(math.pi * (t - a) / (b - a)) ** 0.8 * pulse * noise[k] * 8
+                break
     return out
 
 
-# The cat's own voice: soft cartoon tones, made here like the other sounds
+# The cat's own voice, made here like the other sounds: brighter than the chimes (a cat needs its
+# "eee") and without the little room, whose echo made the old voice sound spooky
 SOUND_MAKERS = {
-    "meow": lambda: warm(_meow()),
-    "chirp": lambda: warm(_chirp()),
-    "purr": lambda: warm(_purr()),
-    "babble": lambda: warm(_babble()),
+    "meow": lambda: warm(_meow(), soft=0.45, room=False),
+    "chirp": lambda: warm(_chirp(), soft=0.45, room=False),
+    "purr": lambda: warm(_purr(), soft=0.45, room=False),
+    "babble": lambda: warm(_babble(), soft=0.45, room=False),
 }
 
 
@@ -589,7 +691,7 @@ def play_sound(name):
     noise) and when no player is installed."""
     if DRY_RUN or (name not in SOUNDS and name not in SOUND_MAKERS):
         return
-    player = next((p for p in ("pw-play", "paplay", "aplay") if shutil.which(p)), None)
+    player = next((p for p in ("pw-play", "paplay", "aplay", "afplay") if shutil.which(p)), None)
     if not player:
         return
     try:
@@ -869,14 +971,14 @@ def cat_route(pos, target, floor):
     return points
 
 
-def cat_spot(kind, w, h, size, rng, list_box=None, side=None, inset=0):
+def cat_spot(kind, w, h, size, rng, list_box=None, side=None, inset=0, avoid=None):
     """A place for the cat in a w × h window, as (x, y) of its top-left corner, or None if there's no
     room for that kind. The app is drawn `inset` px in from the left and right (a see-through border
     the cat can step out into; 0 = none). kind: "floor" (along the app's bottom), "margin" (in the
     empty space beside the list, when the app is wide enough; list_box = the list's (x, y, width,
     height)), "peek" (half over the app's left or right edge), "beside" (outside the app, next to its
     side, in the see-through border) or "outside" (past the window's edge, gone for a while). side:
-    "left" or "right", else chosen at random."""
+    "left" or "right", else chosen at random. avoid: an x (the pointer) a floor spot must stay clear of."""
     floor = max(0.0, h - size - 6)
     if kind == "floor":                          # with a side: only that half of the floor
         lo, hi = inset + 8, max(inset + 8, w - inset - size - 8)
@@ -884,6 +986,11 @@ def cat_spot(kind, w, h, size, rng, list_box=None, side=None, inset=0):
             hi = max(lo, w / 2 - size)
         elif side == "right":
             lo = min(hi, w / 2)
+        if avoid is not None:                    # keep the whole cat clear of the pointer
+            if side == "left":
+                hi = max(lo, min(hi, avoid - size - 8))
+            elif side == "right":
+                lo = min(hi, max(lo, avoid + 8))
         return rng.uniform(lo, hi), floor
     side = side or rng.choice(["left", "right"])
     if kind == "margin":
@@ -1068,8 +1175,10 @@ KIND_HELP = {
 }
 MODE_ROWS = [  # (mode key, choice label, explanation)
     ("kitty", "My kitty window", "As tabs in the launcher's kitty window (opens one if needed)."),
-    ("tabs", "One new window", "One new GNOME Terminal window, with a tab for each."),
-    ("windows", "Separate windows", "Each in its own COSMIC Terminal window."),
+    ("tabs", "One new window", "One new iTerm2 window, with a tab for each (without iTerm2: Terminal windows)."
+     if IS_MAC else "One new GNOME Terminal window, with a tab for each."),
+    ("windows", "Separate windows", "Each in its own Terminal window." if IS_MAC
+     else "Each in its own COSMIC Terminal window."),
 ]
 
 
@@ -1277,7 +1386,6 @@ class Cat:
     SIZE = 128
 
     def __init__(self, overlay, on_pet, now=None, rng=None):
-        import random
         self.overlay = overlay
         self.now = now or datetime.now
         self.rng = rng or random.Random()
@@ -1321,10 +1429,12 @@ class Cat:
         carry.connect("drag-end", lambda *_: self.drop() if self.held else None)
         self.area.add_controller(carry)
         hover = Gtk.EventControllerMotion()   # rest the pointer on it and it makes room
-        hover.connect("enter", lambda *_: self._arm_scoot())
+        hover.connect("enter", lambda _c, x, _y: (self._note_pointer(x), self._arm_scoot()))
+        hover.connect("motion", lambda _c, x, _y: self._note_pointer(x))
         hover.connect("leave", lambda *_: self._cancel_scoot())
         self.area.add_controller(hover)
         self.scoot_timer = 0
+        self.pointer_x = None      # where the pointer rests on the cat, in window x
         self.area.set_cursor(Gdk.Cursor.new_from_name("pointer"))
         self.label = Gtk.Label(wrap=True, max_width_chars=34, lines=4, ellipsize=3, xalign=0, hexpand=True)
         self.text = ""             # the whole line (the label may still be typing it out)
@@ -1413,8 +1523,8 @@ class Cat:
         if self.target and abs(self.target[0] - self.x) > 1:
             self.facing = 1 if self.target[0] > self.x else -1
 
-    def wander(self, kind=None, side=None):
-        """Go somewhere: a kind of spot from cat_spot(), or one picked at random."""
+    def wander(self, kind=None, side=None, avoid=None):
+        """Go somewhere: a kind of spot from cat_spot(), or one picked at random (avoid: see cat_spot)."""
         w, h = self.size()
         if kind is None:
             r = self.rng.random()
@@ -1423,7 +1533,7 @@ class Cat:
                 kind = "floor" if r < 0.35 else "margin" if r < 0.6 else "beside" if r < 0.9 else "peek"
             else:
                 kind = "floor" if r < 0.45 else "margin" if r < 0.75 else "peek" if r < 0.9 else "outside"
-        spot = cat_spot(kind, w, h, self.SIZE, self.rng, self.list_box(), side, self.inset)
+        spot = cat_spot(kind, w, h, self.SIZE, self.rng, self.list_box(), side, self.inset, avoid)
         if kind == "outside":                      # remember the way out: it comes back the other way
             side = side or self.rng.choice(["left", "right"])
             self.exit_side = side
@@ -1545,11 +1655,16 @@ class Cat:
             GLib.source_remove(self.scoot_timer)
             self.scoot_timer = 0
 
+    def _note_pointer(self, x):
+        self.pointer_x = self.x + x
+
     def _scoot(self):
-        """The pointer rested on it without a click: it makes room."""
+        """The pointer rested on it without a click: it makes room, on the far side of the pointer and
+        all the way clear of it."""
         self.scoot_timer = 0
         w, _h = self.size()
-        self.wander("floor", side="right" if self.x < w / 2 else "left")
+        px = self.pointer_x if self.pointer_x is not None else self.x + self.SIZE / 2
+        self.wander("floor", side="right" if px < w / 2 else "left", avoid=px)
         return False
 
     # ---------- what it says ----------
@@ -1967,6 +2082,7 @@ class Window(Adw.ApplicationWindow):
         self.monitor_row.set_selected([m[0] for m in MONITOR_ROWS].index(load_monitor()))
         self.monitor_row.connect("notify::selected",
                                  lambda r, _p: save_setting("move_to_monitor", MONITOR_ROWS[r.get_selected()][0]))
+        self.monitor_row.set_visible(not IS_MAC)   # COSMIC's shortcut through /dev/uinput: Linux only
         how.add(self.monitor_row)
         self.page.add(how)
         self.group = None
