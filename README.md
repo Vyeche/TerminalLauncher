@@ -1,11 +1,14 @@
 # Terminal Launcher
 
-A small GTK 4 / libadwaita app for Linux (made on Pop!_OS COSMIC) that keeps a list of the terminals
+A small GTK 4 / libadwaita app for Linux (made on Pop!_OS COSMIC, and new: macOS, not yet tried on a
+real Mac) that keeps a list of the terminals
 you open every day and opens them with one click: coding-agent sessions (Claude Code, omp, opencode),
 a plain shell in a project folder, or a command you run often. Mark any of them to **start when you
 log in**.
 
 <p align="center"><img src="assets/terminal-launcher.svg" width="96" alt="Terminal Launcher icon"></p>
+
+<p align="center"><a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/Vyeche/TerminalLauncher?labelColor=171717&color=FF570A&label=CodeRabbit+Reviews" alt="CodeRabbit pull request reviews"></a></p>
 
 ![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte the cat sits in the right margin with a speech bubble saying good morning](docs/images/window.png)
 
@@ -39,6 +42,10 @@ Code's own history (`~/.claude/projects`).
 - **One new window**: one GNOME Terminal window with a tab for each.
 - **Separate windows**: each in its own COSMIC Terminal window (falls back to GNOME Terminal, then
   `x-terminal-emulator`).
+
+On a Mac: kitty (from `/Applications/kitty.app` too) with its socket in your private temp folder,
+**One new window** in iTerm2 (separate Terminal windows without it), **Separate windows** in
+Terminal.app, sessions in zsh, and no **Move to monitor**. See [On a Mac](#on-a-mac).
 
 ### Move to monitor (COSMIC, more than one screen)
 On Wayland an app can't choose its monitor: COSMIC opens new windows on the monitor it considers
@@ -74,8 +81,9 @@ opens all of them the way **Open in** says.
 Small things that make it nicer to use and teach it as you go, all quiet and easy to turn off:
 - **Sounds**: a soft two-note chime for a star (and a lower one when you take it away), a light
   pluck when something opens, a tock when a dragged row lands, and Byte's own little voice: a meow,
-  a "mrrp?", a purr and some chatter. They're made by the launcher itself (no sound files, nothing to
-  install), soft and warm, and play with `pw-play`, `paplay` or `aplay`. Hear them all:
+  a quick "mew?", a soft purr and a little "mew… mew?". They're made by the launcher itself (no
+  sound files, nothing to install), soft and warm, and play with `pw-play`, `paplay` or `aplay`
+  (`afplay` on a Mac). Hear them all:
   `python3 terminal-launcher.py --sounds`.
 - **Animations**: a new favorite's star pops and its row glows gold for a moment; ▶ gives a little
   press. They follow your desktop's animation setting.
@@ -126,7 +134,7 @@ you company:
   Earning one plays a small sparkle and the cat cheers. **☰ → Badges…** shows what you've found and
   hints at the rest (the cat's tooltip shows the count).
 
-![Byte walks along the bottom of the window, climbs into the right margin, gets a click (winks and says the word of the day), says "Back in a bit." and walks out of the right edge, then comes back in from the left](docs/images/gifs/cat.gif)
+![Byte walks along the bottom of the window, climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "I'll be right back." and walks out of the right edge, then comes back in from the left](docs/images/gifs/cat.gif)
 
 ![The Badges window: 5 of 12 found, earned badges with their dates, the rest locked with how to earn them](docs/images/badges.png)
 
@@ -151,7 +159,8 @@ itself. Rows that start at login say so in their subtitle.
 
 - While at least one entry is marked, the launcher keeps one login entry at
   `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, which runs
-  `terminal-launcher.py --autostart`. When nothing is marked, that file is removed.
+  `terminal-launcher.py --autostart`. When nothing is marked, that file is removed. (On a Mac it's a
+  LaunchAgent: `~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist`.)
 - At login it waits 5 seconds for the desktop to settle, then opens only the marked entries, the
   way **Open in** is set (kitty tabs, one window with tabs, or separate windows).
 - This runs when **you log in**, not at power-on: if the PC boots to the login screen, they open
@@ -174,6 +183,19 @@ bash install.sh remove     # removes the menu and login entries (keeps your list
 ```
 The menu entry runs the script from where you cloned it, so keep the folder in place (run
 `install.sh` again if you move it). No sudo needed; everything is per user.
+
+### On a Mac
+New and **not yet tried on a real Mac**, so please [open an issue](https://github.com/Vyeche/TerminalLauncher/issues)
+if something doesn't work. Install GTK with [Homebrew](https://brew.sh), then the same steps:
+```bash
+brew install gtk4 libadwaita pygobject3 py3cairo
+git clone https://github.com/Vyeche/TerminalLauncher.git
+cd TerminalLauncher
+bash install.sh            # makes ~/Applications/Terminal Launcher.app
+```
+- Start at login is a LaunchAgent (`~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist`).
+- The first time it opens Terminal or iTerm2, macOS asks whether Terminal Launcher may control it.
+- Sounds play with `afplay`. **Byte can leave the window** may not work there.
 
 ## Command line
 ```bash

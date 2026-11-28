@@ -54,7 +54,8 @@ sessions; omp and opencode IDs have to be typed in.
 
 ### Nothing opened when I logged in
 1. Is any entry marked? Its second line should end in *starts at login*.
-2. Is the login entry there? `ls ~/.config/autostart/net.vyechi.TerminalLauncher.desktop`.
+2. Is the login entry there? `ls ~/.config/autostart/net.vyechi.TerminalLauncher.desktop` (on a Mac,
+   `ls ~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist`).
    If not, save any change in the launcher, or run `bash install.sh`.
 3. Did you move or rename the cloned folder? Run `bash install.sh` again from its new place.
 4. What does the log say? `tail ~/.cache/terminal-launcher/launcher.log`. No new line at all means
@@ -98,7 +99,7 @@ If it's set and nothing moves:
 - **☰ → Sounds** is off, or your desktop has event sounds turned off (GTK's
   `gtk-enable-event-sounds`; on GNOME the `org.gnome.desktop.sound event-sounds` setting). The
   launcher follows both.
-- It plays with `pw-play`, `paplay` or `aplay`, whichever is installed; with none of them it stays
+- It plays with `pw-play`, `paplay` or `aplay` (on a Mac, `afplay`), whichever is installed; with none of them it stays
   quiet. `python3 terminal-launcher.py --sounds` plays each sound once to check.
 - `--dry-run` never plays a sound.
 

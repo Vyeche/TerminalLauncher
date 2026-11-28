@@ -8,11 +8,13 @@ stored in the cloned folder.
 | `~/.config/terminal-launcher/sessions.json` | your list |
 | `~/.config/terminal-launcher/settings.json` | the **Open in** choice |
 | `~/.config/autostart/net.vyechi.TerminalLauncher.desktop` | the login entry, only while some entry is marked ([Start at login](Start-At-Login)) |
+| `~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist` | the same on a Mac |
 | `~/.local/share/applications/net.vyechi.TerminalLauncher.desktop` | the app-menu entry, written by `install.sh` |
 | `~/.cache/terminal-launcher/launcher.log` | one line per login start |
 
 If you set `XDG_CONFIG_HOME` or `XDG_CACHE_HOME`, those folders are used instead of `~/.config` and
-`~/.cache`. The menu entry is always in `~/.local/share/applications`.
+`~/.cache`. On Linux the menu entry is always in `~/.local/share/applications`; on a Mac,
+`install.sh` makes `~/Applications/Terminal Launcher.app` instead.
 
 The launcher only reads Claude Code's history in `~/.claude/projects` (for
 [the recent sessions list](Entry-Types#start-from-a-recent-claude-session)); it never writes there.

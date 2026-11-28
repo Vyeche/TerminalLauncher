@@ -20,6 +20,7 @@ While at least one entry is marked, the launcher keeps one login entry:
 ```
 ~/.config/autostart/net.vyechi.TerminalLauncher.desktop
 ```
+(On a Mac it's a LaunchAgent instead: `~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist`.)
 It looks like this (with the full path of your clone):
 ```ini
 [Desktop Entry]

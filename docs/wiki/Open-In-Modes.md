@@ -63,6 +63,10 @@ Each entry gets **its own window**, in the first terminal of these that is insta
 | GNOME Terminal | `gnome-terminal --working-directory=<folder> -- bash -lc '<command>'` |
 | your system's default | `x-terminal-emulator -e bash -lc 'cd <folder> && <command>'` |
 
+On a Mac, separate windows are Terminal.app windows and **One new window** is one iTerm2 window with
+a tab each (separate Terminal windows without iTerm2); sessions run in zsh. See
+[On a Mac](Installing#on-a-mac).
+
 `<command>` is what the entry runs: see [Entry types](Entry-Types#exactly-what-runs).
 
 ## Move to monitor (COSMIC, more than one screen)

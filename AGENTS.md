@@ -6,7 +6,7 @@ Guidance for coding agents (Claude Code, omp, opencode, …) working in this rep
 A small GTK 4 / libadwaita app (one Python file) that keeps a list of terminals and coding-agent
 sessions and opens them in kitty tabs, one GNOME Terminal window, or separate COSMIC Terminal
 windows. Entries can be marked to start at login. Made for Pop!_OS COSMIC (Wayland); should run on
-any Linux desktop with GTK 4 and libadwaita 1.4+. See `README.md` for the user-facing description.
+any Linux desktop with GTK 4 and libadwaita 1.4+, and on macOS with Homebrew's GTK (untried, see below). See `README.md` for the user-facing description.
 
 ## Layout
 | Path | What |
@@ -33,7 +33,9 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   e-mail addresses, hostnames of private machines, tokens, or screenshots that show someone's
   session list. `DEFAULTS` stays empty. Before committing, grep the tree for these.
 - **Per user only.** No sudo, no system files. Everything lives under `~/.config`, `~/.cache` and
-  `~/.local/share/applications`.
+  `~/.local/share/applications`; on a Mac also `~/Applications/Terminal Launcher.app` (made by
+  `install.sh`), the LaunchAgent `~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist` (launchd
+  reads per-user agents only there) and kitty's socket file under `$TMPDIR`.
 - **Don't open terminals against the real list while testing.** `--all`, `--all-windows` and
   `--autostart` resume real agent sessions, which may already be open, as duplicate tabs. Test with
   a throwaway config instead (see Testing).
@@ -77,6 +79,11 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   launcher's own socket only; keep only prompt state, the short command (program + subcommand, never
   arguments), exit status, the foreground agent and a tab name (list entry or folder, never kitty's
   automatic title, which holds the whole command line). Never read `env`. Off with `--dry-run`.
+- **macOS** (`IS_MAC`): Terminal.app (`terminal_argv`, AppleScript through `osascript`), iTerm2 for
+  tabs (`launch_tabs`, `ITERM`), a LaunchAgent plist for start at login (`sync_autostart`), zsh
+  (`shell()`), `afplay`, kitty's socket as a file under `$TMPDIR`, no Move to monitor. Linux behavior
+  must not change. Nobody has run it on a real Mac yet; `check.sh` tries the Mac paths by setting
+  `tl.IS_MAC = True` (never run `osascript` or `launchctl` from a test).
 - New agent types go in `KINDS` and `AGENTS` (label, new-session command, resume command). The
   "recent sessions" picker reads only Claude Code's history; don't guess at other agents' stores.
 
