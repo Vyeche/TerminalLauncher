@@ -58,30 +58,40 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   switch. Animations are CSS in `APP_CSS` and skipped when the desktop turns animations off. A tip
   shows once (`tips_seen`), at the moment it's useful. Offers (`_offer`) ask with buttons and always
   have Not now (this session) and Don't ask again (`tips_seen`); off with ☰ → Tips. Byte's voice
-  (`SOUND_MAKERS`: meow, chirp, purr, babble) plays only when you poke it, never on its own.
+  (`SOUND_MAKERS`: giggle, curious, cuddle, chatter: soft toy-like tones from `_tones`, picked by
+  ear by the owner; no cat sounds, no synthetic voice) plays only when you poke or lift it, never
+  on its own.
 - **Byte roams** on a `Gtk.Overlay` under the toasts (`cat_spot`, `cat_route`, `cat_step`): it walks
-  the floor and climbs margins and edges, never across the list; only the cat takes clicks (the bubble
-  only while it shows buttons, and then the cat stays put and quiet), it lets drags through, and a reaction brings it back from outside so nothing is missed.
+  the floor and climbs margins and edges, never across the list; only Byte takes clicks (the bubble
+  only while it shows buttons, and then Byte stays put and quiet), it lets drags through, and a reaction brings it back from outside so nothing is missed.
 - **Byte outside the window** (`_apply_outside`, `_update_input_region`, `Cat.inset`, spot "beside"):
   the app is a `tl-card` with a see-through border of `Cat.SIZE + 16` px on each side (☰ → Byte can
   leave the window, setting `outside`, **off by default**: COSMIC's focus outline wraps the whole
-  window, and reporting the border as shadow hides Byte, since COSMIC clips to the geometry); the window's input region is the card plus the cat (plus the
+  window, and reporting the border as shadow hides Byte, since COSMIC clips to the geometry); the window's input region is the card plus Byte (plus the
   bubble while it asks) plus resize grips, so the rest of the border lets clicks through. The
   desktop's resize edges are out at the invisible border, so an `RESIZE_GRIP`-wide strip beside the
   card resizes the window (`resize_edge`, `_grip_pressed` → `Gdk.Toplevel.begin_resize`); GTK's own
   ring above and below the card stays in the region. Byte, its bubble and toasts win over a grip.
   Untried on GNOME. No border when maximized, full
-  screen or with the cat hidden. Don't detect tiling: COSMIC reports floating windows as tiled.
+  screen or with Byte hidden. Don't detect tiling: COSMIC reports floating windows as tiled.
   Clear backgrounds only on `window > dialog-host`, never `window > *` (tooltips hang off the window).
 - **Byte's eyes follow the pointer** over the window (`cat_gaze`, `Cat.look_at`, pose keys `look`,
   `look_y` in screen directions); walking, being carried and the `look` move win, and the frame timer
   stops once the eyes settle.
-- **Byte the cat** (`Cat`, `draw_cat`, `CAT_*`, `BADGES`): never needs looking after, never goes
-  online (so no weather), and stays quiet: one voice per moment (the cat says tips and badges; toasts
+- **Byte** (`Cat`, `draw_cat`, `CAT_*`, `BADGES`; the code still says "cat", and the settings key is
+  `cat`, so nothing needs migrating): a soft marshmallow buddy polished from the owner's "ta-da!" sketch
+  (a round top flowing into a soft pear-shaped body, curves only, never stiff; little tapered arms,
+  chubby legs, big eyes, **no mouth**);
+  its eyes, cheeks, arms and legs carry the expressions (the cat's pose keys `mouth`, `ears` and `tail`
+  now move the arms). The owner's moods: ta-da (arms up, happy eyes), super happy (strong red oval
+  cheeks, blush 1), super excited (sparkles all around), scared (white eyes with a darker ring),
+  angry (brows frowning inward, arms down). No cat words in what it says. It never
+  needs looking after, never goes online (so no weather), and stays quiet: one voice per moment
+  (Byte says tips and badges; toasts
   are for errors and buttons), at most one extra sound per action (a badge's sparkle beats a tip's
   chime). "Did you know" lines must be things anyone can check in a shell or the app; jokes are
   original. No badge rewards turning on start at login. Its timers stop when it's hidden, and its
-  clock (`Cat.now`) is pinned in tests. Every control has a tooltip; the cat has an accessible label.
+  clock (`Cat.now`) is pinned in tests. Every control has a tooltip; Byte has an accessible label.
 - **Byte watching kitty** (`parse_kitty_ls`, `watch_events`, `short_cmd`): read-only `kitty @ ls` on the
   launcher's own socket only; keep only prompt state, the short command (program + subcommand, never
   arguments), exit status, the foreground agent and a tab name (list entry or folder, never kitty's

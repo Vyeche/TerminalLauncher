@@ -2,7 +2,7 @@
 
 From an empty list to your day's terminals opening with one click.
 
-![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte the cat sits in the right margin with a speech bubble saying good morning](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/window.png)
+![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte, a soft marshmallow buddy, stands in the right margin with a speech bubble saying good morning](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/window.png)
 
 ## 1. Install
 You need Python 3 with GTK 4 and libadwaita 1.4+, and a terminal (kitty, GNOME Terminal or COSMIC

@@ -45,7 +45,7 @@ Nothing here touches your screen, your list or your terminals:
   real desktop) stays off: settings.json never has it, tools/app_probe.py replaces the key press
   with a stub, and every scene ends by checking that the setting is still unset.
 Needs Xvfb, ffmpeg, dbus-run-session, python3-gi (GTK 4, libadwaita), python3-gi-cairo (GTK's cairo
-bridge, which draws Byte the cat) and pycairo (for probe)."""
+bridge, which draws Byte) and pycairo (for probe)."""
 import json
 import math
 import os
@@ -391,7 +391,7 @@ class Rig:
         return self.at(pop=False, **crit)
 
     def cat(self, fx=0.5, fy=0.5):
-        """A point on Byte, the cat in the bar at the bottom."""
+        """A point on Byte."""
         return self.at(fx=fx, fy=fy, type="GtkDrawingArea", pop=False)
 
     def cat_cmd(self, op, **kw):
@@ -962,17 +962,17 @@ def scene_tour(r):
         r.glide(*r.row_part(n, "text"), t=0.3)
     time.sleep(0.4)
 
-    beat("Meet Byte, the launcher's cat.|Its eyes follow your mouse")   # on the floor, bottom left
+    beat("Meet Byte, the launcher's buddy.|Its eyes follow your mouse")   # on the floor, bottom left
     cx, cy = r.cat()
     for dx, dy in ((-270, -40), (-20, -300), (270, -60), (60, -150)):   # left, up, right: its eyes follow
         r.glide(cx + dx, cy + dy, t=0.35)
         time.sleep(0.4)
 
     beat("Poke it, and it asks|how it can help")
-    expect("meow", pet(r, events, t=0.4))            # it wobbles, meows and asks, with buttons
+    expect("giggle", pet(r, events, t=0.4))          # it wobbles, giggles and asks, with buttons
     time.sleep(1.3)
     jx, jy = r.at(type="GtkButton", text="A joke", pop=False)
-    expect("babble", r.click(jx, jy, t=0.4, events=events))
+    expect("chatter", r.click(jx, jy, t=0.4, events=events))
     r.glide(*r.park(), t=0.3)
     time.sleep(2.2)                                  # the joke types itself out
 
@@ -981,7 +981,9 @@ def scene_tour(r):
     st = r.cat_state()
     ox, oy = st["area"][0] - st["x"], st["area"][1] - st["y"]   # stage → window
     cx, cy = r.cat()
+    lift = time.time()
     r.drag((cx, cy), (mx + ox + size / 2, my + oy + size / 2), duration=1.0, events=events, settle=0.05)
+    expect("curious", lift + 0.7)                    # picked up: a curious "ooo?"
     r.glide(*r.park(), t=0.3)
     time.sleep(0.9)
 

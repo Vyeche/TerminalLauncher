@@ -7,7 +7,7 @@ omp, opencode), a plain shell in a project folder, or a command you run often. M
 
 **[Watch the 50-second tour on YouTube](https://youtube.com/shorts/ncVhvALaJoo)** (sound on).
 
-![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte the cat sits in the right margin with a speech bubble saying good morning](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/window.png)
+![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte, a soft marshmallow buddy, stands in the right margin with a speech bubble saying good morning](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/window.png)
 
 ```
  + Add   Folder…     Terminal Launcher      Open all in tabs ▾  ☰   the button at the top; sounds and tips
@@ -25,7 +25,7 @@ omp, opencode), a plain shell in a project folder, or a command you run often. M
  ⠿ ☐  old notes                               ☆  ⋮  ▶           (red: the folder is gone)
       Folder not found: ~/notes-2023
 
- =^.^=  Word of the day: pipe, the | sign...      🏅 3/12        Byte the cat, and your badges
+ (o o)  Word of the day: pipe, the | sign...      🏅 3/12        Byte, and your badges
 ```
 
 ## Start here
@@ -34,7 +34,7 @@ omp, opencode), a plain shell in a project folder, or a command you run often. M
 - [Installing](Installing): what you need on each distro, `install.sh`, removing, moving the folder
 - [Entry types](Entry-Types): Claude Code, omp, opencode, a plain terminal or a command, and the exact command each one runs
 - [Open in](Open-In-Modes): your kitty window, one GNOME Terminal window, or separate COSMIC windows, and **Move to monitor**
-- [Byte the cat and badges](Byte-the-Cat): the little cat at the bottom, its jokes and words of the day, and twelve badges to find
+- [Byte and badges](Byte-the-Cat): the little marshmallow buddy at the bottom, its jokes and words of the day, and twelve badges to find
 - [Start at login](Start-At-Login): what opens when you log in, and how to check it
 - [Command line](Command-Line): `--all`, `--all-windows`, `--autostart`, `--dry-run`, `--sounds`
 - [Files and settings](Files-and-Settings): `sessions.json`, `settings.json`, coming from Claude Launcher

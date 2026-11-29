@@ -10,10 +10,10 @@ log in**.
 
 <p align="center"><a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/Vyeche/TerminalLauncher?labelColor=171717&color=FF570A&label=CodeRabbit+Reviews" alt="CodeRabbit pull request reviews"></a></p>
 
-![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte the cat sits in the right margin with a speech bubble saying good morning](docs/images/window.png)
+![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte, a soft marshmallow buddy, stands in the right margin with a speech bubble saying good morning](docs/images/window.png)
 
-**[Watch the 50-second tour on YouTube](https://youtube.com/shorts/ncVhvALaJoo)** (sound on):
-Byte the cat roaming the window, favorites, badges, ticking and opening, adding an entry and
+**[Watch the 50-second tour on YouTube](https://youtube.com/shorts/ncVhvALaJoo)** (sound on;
+it still shows Byte as a cat): Byte roaming the window, favorites, badges, ticking and opening, adding an entry and
 dragging rows, on a made-up list. The sounds and the music are the launcher's own.
 
 **More:** the [wiki](https://github.com/Vyeche/TerminalLauncher/wiki) has a page for each part
@@ -80,8 +80,8 @@ opens all of them the way **Open in** says.
 ### Sounds, animations and tips
 Small things that make it nicer to use and teach it as you go, all quiet and easy to turn off:
 - **Sounds**: a soft two-note chime for a star (and a lower one when you take it away), a light
-  pluck when something opens, a tock when a dragged row lands, and Byte's own little voice: a meow,
-  a quick "mew?", a soft purr and a little "mew… mew?". They're made by the launcher itself (no
+  pluck when something opens, a tock when a dragged row lands, and Byte's own little voice: soft,
+  round, toy-like notes for a giggle, a curious "ooo?", a giggle fit and its chatter. They're made by the launcher itself (no
   sound files, nothing to install), soft and warm, and play with `pw-play`, `paplay` or `aplay`
   (`afplay` on a Mac). Hear them all:
   `python3 terminal-launcher.py --sounds`.
@@ -96,9 +96,9 @@ Small things that make it nicer to use and teach it as you go, all quiet and eas
 **☰** at the top right turns **Sounds** and **Tips** on or off, and **Show tips again** brings the
 tips back. Sounds also stay off when your desktop's own event sounds are off.
 
-### Byte, the launcher's cat
-A little ginger cat lives in the window. You never have to feed it or look after it; it just keeps
-you company:
+### Byte, the launcher's buddy
+Byte is a soft marshmallow buddy with big eyes and no mouth, who lives in the window. You never
+have to look after it; it just keeps you company:
 - It **walks around**: along the bottom of the window, up into the empty space beside the list, over
   to the row you just starred or opened, and it **peeks in** from the window's edges. Now and then it
   **goes outside** for a while ("Going out for a stretch.") and comes back from the other side. It
@@ -109,23 +109,24 @@ you company:
   off the edge). Clicks on the empty border go to whatever is behind it, except on a thin strip just
   outside the app's left and right sides: drag there to resize the window. It's off by default because the desktop draws its
   focus outline around the whole window, border included.
-- It has a face that shows how it feels: big shiny eyes that turn into happy ^ ^, go wide when it's
-  surprised, get sleepy at bedtime, become hearts when you pet it and sparkle when you earn a badge;
-  rosy cheeks; ears that perk up and droop; a curly tail that wags; and it squashes and stretches when
-  it hops. It **blinks, winks** and looks around, its **eyes follow your mouse**, and it **naps**
+- It shows how it feels with its eyes, cheeks, arms and legs: **"Ta-da!"** with both arms up when
+  you open your favorites, strong red cheeks when it's super happy, sparkles all around when it's
+  super excited (a badge), white scared eyes when a command fails, and a frown with its arms down if
+  you keep poking it. It also waves, gestures while it talks, kicks its legs when you carry it, and
+  squashes and stretches when it hops. It **blinks, winks** and looks around, its **eyes follow your mouse**, and it **naps**
   late at night.
 - What it says shows in a **speech bubble** next to it that pops up, types itself out and fades
   after a few seconds. On the floor, the bubble sits beside it, so it never covers your list.
 - It **says something** now and then: good morning with today's date, a **word of the day** (a
   computing word, explained plainly), a **joke of the day**, or a "did you know" shell tip.
-- **Poke it** (click) and it wobbles, meows and asks "What can I do for you?" with buttons:
+- **Poke it** (click) and it wobbles, giggles and asks "What can I do for you?" with buttons:
   **[A tip] [A joke] [My badges]** (it chatters as it answers). Poke it three times in a row and it
-  purrs with heart eyes. The × closes the question.
-- **Pick it up**: drag it somewhere else ("Wheee!"). Let go beside the list and it sits there, at the
+  has a giggle fit with heart eyes. The × closes the question.
+- **Pick it up**: drag it somewhere else ("Wheee!", with a curious "ooo?"). Let go beside the list and it sits there, at the
   window's edge it hangs and peeks, outside the window it sits beside it, anywhere else it drops to
   the floor. It stays put for a while.
 - It **reacts** when you do things: a hop and a blush for a new favorite, a wave when something
-  opens, a nod when a dragged row lands. The tips above come from the cat, too.
+  opens, a nod when a dragged row lands. The tips above come from Byte, too.
 - **It watches your kitty tabs** (in **My kitty window** mode) and comments: a long build or test
   starting and finishing (with how long it took), a command that failed (and its exit code), a typo
   ("gti isn't a command here"), the same command working after it failed ("Fixed it!"), a `git push`,
@@ -133,14 +134,14 @@ you company:
   read-only, and shows only a command's name, like `npm test`, never its arguments.
 - **Badges:** twelve little quests to find, like your first star, opening 25 terminals, opening one
   before 7 in the morning or after 11 at night, trying all three **Open in** choices, and one secret.
-  Earning one plays a small sparkle and the cat cheers. **☰ → Badges…** shows what you've found and
-  hints at the rest (the cat's tooltip shows the count).
+  Earning one plays a small sparkle and Byte cheers. **☰ → Badges…** shows what you've found and
+  hints at the rest (Byte's tooltip shows the count).
 
 ![Byte walks along the bottom of the window, climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "I'll be right back." and walks out of the right edge, then comes back in from the left](docs/images/gifs/cat.gif)
 
 ![The Badges window: 5 of 12 found, earned badges with their dates, the rest locked with how to earn them](docs/images/badges.png)
 
-**☰ → Byte the cat** hides it (its timers stop too), **☰ → Byte watches my kitty tabs** turns
+**☰ → Byte** hides it (its timers stop too), **☰ → Byte watches my kitty tabs** turns
 the watching off, and **☰ → Byte can leave the window** lets it sit outside the app. It never goes online; the words, jokes and tips
 are built in. No weather, for that reason.
 
@@ -175,7 +176,7 @@ itself. Rows that start at login say so in their subtitle.
 
 ## Install
 Needs Python 3 with GTK 4 and libadwaita 1.4+ (`python3-gi`, `gir1.2-adw-1`, and `python3-gi-cairo`
-for drawing the cat; already there on Pop!_OS 24.04 COSMIC and recent Ubuntu/Fedora GNOME).
+for drawing Byte; already there on Pop!_OS 24.04 COSMIC and recent Ubuntu/Fedora GNOME).
 
 ```bash
 git clone https://github.com/Vyeche/TerminalLauncher.git
@@ -220,7 +221,7 @@ Add `--dry-run` to `--autostart` to print the commands instead of running them.
 | `scripts/sync-public.sh`, `scripts/publish-wiki.sh` | for maintainers: publish to GitHub and its wiki |
 | `docs/wiki/` | the [wiki](https://github.com/Vyeche/TerminalLauncher/wiki)'s pages |
 | `~/.config/terminal-launcher/sessions.json` | your list (with each entry's star and how often you opened it) |
-| `~/.config/terminal-launcher/settings.json` | the **Open in** and **Move to monitor** choices, Sounds, Tips, the cat, your badges and their counters |
+| `~/.config/terminal-launcher/settings.json` | the **Open in** and **Move to monitor** choices, Sounds, Tips, Byte, your badges and their counters |
 | `~/.cache/terminal-launcher/sounds/` | the little sounds, made on first use |
 
 ## Coming from Claude Launcher
