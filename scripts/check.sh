@@ -541,6 +541,10 @@ def act(app):
         w.cat.target = None
         rect = Gdk.Rectangle(); w.cat._place(w.stage, w.cat.bubble, rect)
         assert (rect.x, rect.y) != before, "the bubble didn't follow once it stopped"
+        w.cat.until = 0; w.cat.bubble.add_css_class("faded")   # fading out: still no walking (CodeRabbit, PR #13)
+        w.cat.next_move = 0; w.cat._idle(); assert not w.cat.target, "walked off during the fade"
+        w.cat.bubble.set_visible(False); w.cat.bubble_box = (5, 5, 50, 20)
+        w.cat.say("back!", 5); assert w.cat.bubble_box != (5, 5, 50, 20), "a new bubble at the old spot"
         w.cat.until, w.cat.next_move = 0, time.monotonic() + 99
         tl.IS_MAC = True; mw = tl.Window(app); tl.IS_MAC = False   # on a Mac: no Move to monitor row
         assert not mw.monitor_row.get_visible(), "Move to monitor shown on a Mac"

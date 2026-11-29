@@ -4,8 +4,9 @@ Changes you'd notice, newest first. To get them: `git pull` in your clone, then 
 launcher (see [Installing](Installing#updating)).
 
 ## 2026-11-29
-- Byte's words are easier to read: it stays put while it's talking, and when it has to walk over to
-  a row, its speech bubble stays still until it gets there.
+- Byte's words are easier to read: it doesn't wander off on its own while its speech bubble is
+  showing, and when it does walk (over to a row, or out of the pointer's way), the bubble stays still
+  until it gets there.
 
 ## 2026-11-28
 - **Byte has a new look:** no longer a cat, but a soft marshmallow buddy, polished from the owner's

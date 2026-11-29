@@ -1808,6 +1808,8 @@ class Cat:
 
     def _pop(self):
         """Show the bubble with a little bounce."""
+        if not self.bubble.get_visible():             # a fresh bubble: placed by Byte, not where the
+            self.bubble_box = None                    # last one was (it may have walked off since)
         self.bubble.remove_css_class("faded")
         self.bubble.set_visible(self.visible)
         self.bubble.remove_css_class("pop")
@@ -2001,7 +2003,7 @@ class Cat:
                 self.play("blink", 0.18)
             elif r < 0.25:
                 self.play(self.rng.choice(["tail", "ear", "look", "wink"]), 1.0)
-            talking = now < self.until and self.bubble.get_visible()
+            talking = self.bubble.get_visible()      # until it has faded out completely
             if talking:                               # it waits until it's done talking: walking text
                 pass                                  # is hard to read
             elif self.spot in ("row", "peek") and now > self.back_at:
