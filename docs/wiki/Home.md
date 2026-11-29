@@ -13,7 +13,7 @@ omp, opencode), a plain shell in a project folder, or a command you run often. M
  + Add   Folder…     Terminal Launcher      Open all in tabs ▾  ☰   the button at the top; sounds and tips
                        3 terminals
  Open in                          One new window ▾                  where things open (remembered)
- Move to monitor                  Leave where… ▾                    COSMIC: move new windows to a monitor
+ Move to monitor                  Don't move ▾                      COSMIC: move new windows to a monitor
 
  ★ Favorites                                  Select all
  ⠿ ☐  api                                     ★  ⋮  ▶           drag handle, tick, name, star, menu, open

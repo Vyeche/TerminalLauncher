@@ -12,7 +12,7 @@ The three switches open terminals and exit without showing the window.
 
 | Switch | Opens | Follows **Open in**? |
 | --- | --- | --- |
-| *(none)* | the launcher's window (or brings an open one to the front) | |
+| *(none)* | the launcher's window (or brings an open one with the same list to the front; another `XDG_CONFIG_HOME` gets a window of its own) | |
 | `--all` | every entry, as tabs in one new GNOME Terminal window (separate windows without GNOME Terminal) | no |
 | `--all-windows` | every entry, each in its own window: COSMIC Terminal, else GNOME Terminal, else `x-terminal-emulator` | no |
 | `--autostart` | only the entries marked **Start when I log in**, after a 5 second wait, and logs the result | yes |
@@ -37,7 +37,7 @@ See what opens at login, without opening anything:
 python3 terminal-launcher.py --autostart --dry-run
 ```
 ```
-would start: cosmic-term -w ~/code/web -- bash -lc 'npm run dev; echo; echo '"'"'[Command finished. This is a normal shell now.]'"'"'; exec bash'   (in ~/code/web)
+would start: cosmic-term -w ~/code/web -- bash -lc 'eval '"'"'npm run dev'"'"'; echo; echo '"'"'[Command finished. This is a normal shell now.]'"'"'; exec bash'   (in ~/code/web)
 ```
 (Real output shows full paths.) In kitty mode a dry run still asks the launcher's kitty window
 whether it is open (read-only, `kitty @ ls`), so it can tell you whether it would start one or add

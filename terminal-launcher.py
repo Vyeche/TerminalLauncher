@@ -13,11 +13,13 @@ coding agents (Claude Code, omp, opencode, a plain shell, or any command), each 
   Saved list: ~/.config/terminal-launcher/sessions.json
 """
 import array
+import hashlib
 import json
 import math
 import os
 import plistlib
 import random
+import re
 import shlex
 import shutil
 import subprocess
@@ -68,17 +70,32 @@ def _migrate_old_config():
             shutil.copy2(old, CONFIG.with_name(name))
 
 
+LOAD_PROBLEMS = {}   # file name -> what went wrong reading it (the window says so once)
+
+
+def _keep_broken(path, why):
+    """A file that isn't valid JSON (a hand edit with a stray comma) is copied to NAME.broken before
+    anything is saved over it, so nothing in it is lost."""
+    print(f"terminal-launcher: can't read {path}: {why}", file=sys.stderr)
+    try:
+        shutil.copy2(path, path.with_name(path.name + ".broken"))
+        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read (kept a copy as {path.name}.broken)"
+    except OSError:
+        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read"
+
+
 def load_sessions():
     _migrate_old_config()
     try:
         data = json.loads(CONFIG.read_text())
         if isinstance(data, list):
             return [d for d in data if isinstance(d, dict) and d.get("folder")]
+        _keep_broken(CONFIG, "not a list")
     except FileNotFoundError:
         save_sessions(DEFAULTS)
         return [dict(d) for d in DEFAULTS]
     except (OSError, ValueError) as e:
-        print(f"terminal-launcher: can't read {CONFIG}: {e}", file=sys.stderr)
+        _keep_broken(CONFIG, e)
     return []
 
 
@@ -88,6 +105,18 @@ def save_sessions(sessions):
     tmp.write_text(json.dumps(sessions, indent=2) + "\n")
     tmp.replace(CONFIG)
     sync_autostart(sessions)
+
+
+def desktop_string(value):
+    """A plain string value in a .desktop file (Icon=): a backslash is written as two."""
+    return value.replace("\\", "\\\\")
+
+
+def desktop_quote(arg):
+    """One argument for a .desktop file's Exec line: quoted, with the characters the spec reserves
+    inside quotes escaped (then the string-value escape doubles each backslash), and % doubled."""
+    inner = re.sub(r'(["`$\\])', r"\\\1", arg).replace("\\", "\\\\").replace("%", "%%")
+    return f'"{inner}"'
 
 
 def sync_autostart(sessions):
@@ -107,7 +136,7 @@ def sync_autostart(sessions):
     else:
         text = (f"[Desktop Entry]\nType=Application\nName={APP_NAME} (start at login)\n"
                 f"Comment=Opens the terminals marked \"Start when I log in\" in {APP_NAME}\n"
-                f"Exec=python3 \"{script}\" --autostart\nIcon={script.parent / 'assets' / 'terminal-launcher.svg'}\n"
+                f"Exec=python3 {desktop_quote(str(script))} --autostart\nIcon={desktop_string(str(script.parent / 'assets' / 'terminal-launcher.svg'))}\n"
                 "Terminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
     if AUTOSTART.exists() and AUTOSTART.read_text() == text:
         return
@@ -169,7 +198,8 @@ def _inner(entry):
         return f"exec {shell()}"
     if kind == "command":
         cmd = (entry.get("command") or "").strip() or "true"
-        return f"{cmd}; echo; echo '[Command finished. This is a normal shell now.]'; exec {shell()}"
+        # eval keeps the command apart: a trailing ";" or "&" or a "# comment" can't break what follows
+        return f"eval {shlex.quote(cmd)}; echo; echo '[Command finished. This is a normal shell now.]'; exec {shell()}"
     label, new, resume = AGENTS.get(kind, AGENTS["claude"])
     sid = (entry.get("session") or "").strip()
     cmd = resume.format(sid=shlex.quote(sid)) if sid else new
@@ -199,24 +229,33 @@ def _spawn(argv, cwd):
     if DRY_RUN:
         print("would start:", shlex.join(argv), f"  (in {cwd})")
         return
-    subprocess.Popen(argv, cwd=cwd, start_new_session=True, env=_clean_env(),
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        subprocess.Popen(argv, cwd=cwd, start_new_session=True, env=_clean_env(),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as e:
+        return f"Couldn't start {Path(argv[0]).name}: {e.strerror or e}"
+
+
+def folder_ok(folder):
+    """A saved folder that can be opened: a full path (~ allowed) to a folder that's there. A relative
+    one would depend on where the launcher was started, so it counts as not found."""
+    path = os.path.expanduser(folder)
+    return os.path.isabs(path) and os.path.isdir(path)
 
 
 def launch(entry):
     """Open one session in its own terminal window."""
     folder = os.path.expanduser(entry["folder"])
-    if not os.path.isdir(folder):
+    if not folder_ok(folder):
         return f"Folder not found: {folder}"
-    _spawn(terminal_argv(folder, _inner(entry)), folder)
-    return None
+    return _spawn(terminal_argv(folder, _inner(entry)), folder)
 
 
 def launch_tabs(entries):
     """Open several sessions as tabs of ONE new terminal window (GNOME Terminal, or iTerm2 on a Mac;
     COSMIC Terminal and Terminal.app can't be told to open tabs from outside, so they get separate
     windows). Returns a list of error strings."""
-    ok = [e for e in entries if os.path.isdir(os.path.expanduser(e["folder"]))]
+    ok = [e for e in entries if folder_ok(e["folder"])]
     errs = [f"Folder not found: {e['folder']}" for e in entries if e not in ok]
     if not ok:
         return errs or ["Nothing to open"]
@@ -229,8 +268,8 @@ def launch_tabs(entries):
         for line in lines[1:]:
             script += ["tell w to set t to (create tab with default profile)",
                        f"tell current session of t to write text {_osa(line)}"]
-        _spawn(_osascript(script + ["end tell"]), os.path.expanduser(ok[0]["folder"]))
-        return errs
+        err = _spawn(_osascript(script + ["end tell"]), os.path.expanduser(ok[0]["folder"]))
+        return errs + ([err] if err else [])
     if not shutil.which("gnome-terminal"):
         return errs + [x for x in (launch(e) for e in ok) if x]   # fall back to separate windows
     argv = ["gnome-terminal", "--window"]
@@ -239,8 +278,8 @@ def launch_tabs(entries):
             argv.append("--tab")
         argv += [f"--working-directory={os.path.expanduser(e['folder'])}",
                  "-e", "bash -lc " + shlex.quote(_inner(e))]
-    _spawn(argv, os.path.expanduser(ok[0]["folder"]))
-    return errs
+    err = _spawn(argv, os.path.expanduser(ok[0]["folder"]))
+    return errs + ([err] if err else [])
 
 
 # ---------- kitty: add tabs to an already-open window ----------
@@ -273,7 +312,7 @@ def kitty_attach(entries):
     """Add entries as tabs to the launcher's open kitty window, starting one if needed."""
     if not (os.path.exists(KITTY) or shutil.which(KITTY)):
         return ["kitty isn't installed yet: " + ("brew install --cask kitty" if IS_MAC else "sudo apt install kitty")]
-    ok = [e for e in entries if os.path.isdir(os.path.expanduser(e["folder"]))]
+    ok = [e for e in entries if folder_ok(e["folder"])]
     errs = [f"Folder not found: {e['folder']}" for e in entries if e not in ok]
     if not ok:
         return errs or ["Nothing to open"]
@@ -321,9 +360,14 @@ MODES = {"kitty": ("Add to my open kitty window", "Add {n} to kitty", "Add all t
 def load_settings():
     try:
         s = json.loads(SETTINGS.read_text())
-        return s if isinstance(s, dict) else {}
-    except (OSError, ValueError):
-        return {}
+        if isinstance(s, dict):
+            return s
+        _keep_broken(SETTINGS, "not an object")
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as e:
+        _keep_broken(SETTINGS, e)
+    return {}
 
 
 def save_setting(key, value):
@@ -349,7 +393,7 @@ def save_mode(mode):
 # logged-in user may write to). It only does this when the window it just opened has focus, so it
 # can never move one of your other windows. Already on the far monitor? COSMIC then does nothing.
 MONITOR_ROWS = [  # (setting value, choice label)
-    ("", "Leave where the desktop puts them"),
+    ("", "Don't move"),
     ("down", "Monitor below"),
     ("up", "Monitor above"),
     ("left", "Monitor to the left"),
@@ -465,6 +509,8 @@ def session_info(path):
                     d = json.loads(line)
                 except ValueError:
                     continue
+                if not isinstance(d, dict):
+                    continue
                 t = d.get("customTitle") or d.get("aiTitle")
                 if t and (not title or d.get("type") == "custom-title"):
                     title = t
@@ -478,9 +524,12 @@ def session_info(path):
                 d = json.loads(line)
             except ValueError:
                 continue
-            cwd = cwd or d.get("cwd")
+            if not isinstance(d, dict):
+                continue
+            cwd = cwd or (d.get("cwd") if isinstance(d.get("cwd"), str) else None)
             if not first_prompt and d.get("type") == "user":
-                c = d.get("message", {}).get("content")
+                m = d.get("message")
+                c = m.get("content") if isinstance(m, dict) else None
                 if isinstance(c, str) and not c.startswith("<"):
                     first_prompt = c.strip().splitlines()[0][:60] if c.strip() else None
             if cwd and first_prompt:
@@ -498,13 +547,18 @@ def find_session_file(sid):
 def recent_sessions(limit=30):
     if not PROJECTS.is_dir():
         return []
-    files = sorted(PROJECTS.glob("*/*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]
+    stamped = []
+    for p in PROJECTS.glob("*/*.jsonl"):
+        try:
+            stamped.append((p.stat().st_mtime, p))
+        except OSError:   # deleted since the glob, or a dangling link
+            pass
     out = []
-    for p in files:
+    for mtime, p in sorted(stamped, key=lambda t: t[0], reverse=True)[:limit]:
         title, cwd = session_info(p)
         if cwd:
             out.append({"session": p.stem, "folder": cwd, "title": title or p.stem[:8],
-                        "when": GLib.DateTime.new_from_unix_local(int(p.stat().st_mtime)).format("%b %d %H:%M")})
+                        "when": GLib.DateTime.new_from_unix_local(int(mtime)).format("%b %d %H:%M")})
     return out
 
 
@@ -674,11 +728,11 @@ def favorites_first(sessions):
     return [s for s in sessions if s.get("star")] + [s for s in sessions if not s.get("star")]
 
 
-# ---------- Byte, the launcher's cat ----------
-# A small drawn cat in a bar at the bottom of the window. You never have to look after it: it blinks,
-# winks, swishes its tail, naps late at night, cheers when you do things, and says something now and
-# then (the date, a word of the day, a joke, a tip). It also hands out badges for little quests.
-# Everything here is made up or checkable in a shell; it never goes online.
+# ---------- Byte, the launcher's buddy ----------
+# A small drawn marshmallow buddy that roams the window (the code still calls it "cat", from when it
+# was one). You never have to look after it: it blinks, winks, naps late at night, cheers when you do
+# things, and says something now and then (the date, a word of the day, a joke, a tip). It also hands
+# out badges for little quests. Everything here is made up or checkable in a shell; it never goes online.
 CAT_WORDS = [  # (word, plain meaning): one per day
     ("daemon", "a program that quietly runs in the background, waiting for work."),
     ("shell", "the program that reads what you type in a terminal and runs it."),
@@ -945,7 +999,7 @@ def draw_cat(cr, size, p):
 
 
 def cat_line(kind, now, extra=None):
-    """One of the cat's lines. kind: greeting, word, joke or tip; the word and the joke change daily."""
+    """One of Byte's lines. kind: greeting, word, joke or tip; the word and the joke change daily."""
     day = now.date().toordinal()
     if kind == "greeting":
         part = ("Good night" if now.hour < 5 else "Good morning" if now.hour < 12
@@ -988,7 +1042,7 @@ def cat_gaze(cat_at, size, pointer):
 
 
 def cat_route(pos, target, floor):
-    """The way a cat gets somewhere without walking over the list: down to the floor, along the
+    """The way Byte gets somewhere without walking over the list: down to the floor, along the
     floor, then straight up (the margins and the window's edges are empty). Returns the waypoints."""
     (x, y), (tx, ty) = pos, target
     points = []
@@ -1003,7 +1057,7 @@ def cat_route(pos, target, floor):
 
 
 def cat_spot(kind, w, h, size, rng, list_box=None, side=None, inset=0, avoid=None):
-    """A place for the cat in a w × h window, as (x, y) of its top-left corner, or None if there's no
+    """A place for Byte in a w × h window, as (x, y) of its top-left corner, or None if there's no
     room for that kind. The app is drawn `inset` px in from the left and right (a see-through border
     the cat can step out into; 0 = none). kind: "floor" (along the app's bottom), "margin" (in the
     empty space beside the list, when the app is wide enough; list_box = the list's (x, y, width,
@@ -1259,7 +1313,8 @@ class EditDialog(Adw.Window):
         what = Adw.PreferencesGroup(title="What should it open?")
         self.what_group = what
         self.kind = Adw.ComboRow(title="Type", model=Gtk.StringList.new([k[1] for k in KINDS]))
-        self.kind.set_selected([k[0] for k in KINDS].index(entry.get("kind", "claude")))
+        kinds = [k[0] for k in KINDS]   # an unknown kind opens like _inner runs it: as Claude
+        self.kind.set_selected(kinds.index(entry.get("kind") if entry.get("kind") in kinds else "claude"))
         self.kind.connect("notify::selected", lambda *_: self._kind_changed())
         what.add(self.kind)
         page.add(what)
@@ -1328,13 +1383,15 @@ class EditDialog(Adw.Window):
 
     def _validate(self):
         folder = self.folder.get_text().strip()
-        missing = bool(folder) and not os.path.isdir(os.path.expanduser(folder))
-        (self.folder.add_css_class if missing else self.folder.remove_css_class)("error")
-        self.folder_hint.set_label("That folder doesn't exist yet. You can still save it." if missing else "")
-        self.folder_hint.set_visible(missing)
-        ok = bool(folder) and (self._kind_name() != "command" or bool(self.command.get_text().strip()))
+        relative = bool(folder) and not os.path.isabs(os.path.expanduser(folder))   # from where?
+        missing = bool(folder) and not relative and not os.path.isdir(os.path.expanduser(folder))
+        (self.folder.add_css_class if missing or relative else self.folder.remove_css_class)("error")
+        self.folder_hint.set_label("Use a full path, starting with / or ~ (your home folder)." if relative else
+                                   "That folder doesn't exist yet. You can still save it." if missing else "")
+        self.folder_hint.set_visible(missing or relative)
+        ok = bool(folder) and not relative and (self._kind_name() != "command" or bool(self.command.get_text().strip()))
         self.save_btn.set_sensitive(ok)
-        self.save_btn.set_tooltip_text("Save to your list" if ok else
+        self.save_btn.set_tooltip_text("Save to your list" if ok else "Use a full path for the folder" if relative else
                                        "Fill in a folder" + (" and a command" if self._kind_name() == "command" else ""))
 
     def _load_recent(self):
@@ -1435,9 +1492,9 @@ def app_css():
 
 
 class Cat:
-    """Byte on the window: a drawn cat and a speech bubble, floating over everything on a Gtk.Overlay
+    """Byte on the window: the drawn buddy and a speech bubble, floating over everything on a Gtk.Overlay
     (under the toasts). It sits on the floor or in the margins beside the list, walks between them,
-    peeks in from the edges and now and then goes outside for a while. Only the cat itself takes
+    peeks in from the edges and now and then goes outside for a while. Only Byte itself takes
     clicks; the bubble and the space around it let them through. `now` and `rng` can be replaced
     (tests pin them). Its timers run only while it's shown."""
     SIZE = 128
@@ -2195,10 +2252,10 @@ class Window(Adw.ApplicationWindow):
         how.add(self.mode_row)
         self.monitor_row = Adw.ComboRow(
             title="Move to monitor", model=Gtk.StringList.new([m[1] for m in MONITOR_ROWS]),
-            subtitle="For a new kitty window and this window (COSMIC, Super+Shift+Alt+arrow)",
+            subtitle="New kitty windows and this one (COSMIC)",
             tooltip_text="Wayland lets the desktop pick the monitor. If set, the launcher presses COSMIC's "
-                         "\"move window to monitor\" shortcut for a window it just opened, only while that "
-                         "window has focus. Remembered.")
+                         "\"move window to monitor\" shortcut (Super+Shift+Alt+arrow) for a window it just "
+                         "opened, only while that window has focus. Remembered.")
         self.monitor_row.set_selected([m[0] for m in MONITOR_ROWS].index(load_monitor()))
         self.monitor_row.connect("notify::selected",
                                  lambda r, _p: save_setting("move_to_monitor", MONITOR_ROWS[r.get_selected()][0]))
@@ -2254,7 +2311,11 @@ class Window(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(self.get_display(), css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self._rebuild()
-        if not self.sessions:                       # an empty list: Byte offers to help with the first one
+        broken = dict(LOAD_PROBLEMS)                # a hand edit broke a file: say so until it's closed
+        LOAD_PROBLEMS.clear()
+        if broken:
+            self._add_toast(Adw.Toast(title=GLib.markup_escape_text("; ".join(broken.values())), timeout=0))
+        if not self.sessions and CONFIG.name not in broken:   # an empty list: Byte offers to help
             GLib.timeout_add(1500, lambda: self._offer(
                 "get-started", "It looks like you're just getting started. Shall I open Add for you?",
                 [("Yes, please", lambda: self._edit(None))]) and False)
@@ -2444,7 +2505,7 @@ class Window(Adw.ApplicationWindow):
 
         for i, s in enumerate(self.sessions):
             kind = s.get("kind", "claude")
-            exists = os.path.isdir(os.path.expanduser(s["folder"]))
+            exists = folder_ok(s["folder"])
             row = Adw.ActionRow(title=GLib.markup_escape_text(s.get("name") or Path(s["folder"]).name),
                                 subtitle=GLib.markup_escape_text(
                                     row_subtitle(s) if exists else f"Folder not found: {short_path(s['folder'])}"),
@@ -3143,9 +3204,19 @@ class Window(Adw.ApplicationWindow):
         dlg.present()
 
 
+def app_id():
+    """One window per list: starting the launcher again raises the window that has the same config
+    folder open. A list in another folder (a throwaway XDG_CONFIG_HOME for trying things) gets an
+    id, and so a window, of its own, and never raises or shows the real one."""
+    folder = _XDG_CONFIG.expanduser().resolve()
+    if folder == (Path.home() / ".config").resolve():
+        return APP_ID
+    return f"{APP_ID}.Config{hashlib.sha1(str(folder).encode()).hexdigest()[:10]}"
+
+
 class App(Adw.Application):
     def __init__(self):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        super().__init__(application_id=app_id(), flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
 
     def do_activate(self):
         win = self.get_active_window()

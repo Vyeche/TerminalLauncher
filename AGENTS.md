@@ -127,6 +127,8 @@ desktop-file-validate $T/cfg/autostart/net.vyechi.TerminalLauncher.desktop   # a
   whether it exists.
 - UI changes: build `Window` and `EditDialog` in a script without calling `present()`, or run the
   app with the throwaway `XDG_CONFIG_HOME`. Don't take the mouse while the user is at the PC.
+  A throwaway config folder gets an app id, and so a window, of its own (`app_id`), so it never
+  raises, or shows, the real launcher that may already be open (`--dry-run` alone doesn't).
 - `python3 -m py_compile terminal-launcher.py` and `bash -n install.sh` before committing.
 
 ## Git

@@ -30,8 +30,9 @@ In **Add a terminal**:
    folder and ID for you.
 5. **Command** (*Run a command* only): for example `npm run dev` or `htop`.
 
-**Save** turns on once there is a folder (and a command, for *Run a command*). A folder that doesn't
-exist yet is shown in red; you can still save it.
+**Save** turns on once there is a folder (and a command, for *Run a command*). The folder needs a
+full path, starting with `/` or `~`. A folder that doesn't exist yet is shown in red; you can still
+save it.
 
 ## 3. Open it
 Click **▶** on the row. It opens right away, and a short message at the bottom says

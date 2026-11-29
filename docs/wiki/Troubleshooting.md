@@ -75,9 +75,10 @@ it again on its next save. Turn off **Start when I log in** on each entry. See
 [Start at login](Start-At-Login#turning-it-off).
 
 ### The list is empty after I edited sessions.json
-The file isn't valid JSON any more. Started from a terminal, the launcher prints `can't read …` with
-the line and column. **Don't add anything until it's fixed**: the next save would replace the broken
-file. See [Files and settings](Files-and-Settings#editing-it-by-hand).
+The file isn't valid JSON any more. The launcher kept it as `sessions.json.broken` next to it and says
+so in a note at the bottom of the window; started from a terminal, it also prints `can't read …` with
+the line and column. Close the launcher, fix the copy and rename it back to `sessions.json`. See
+[Files and settings](Files-and-Settings#editing-it-by-hand).
 
 ### Dragging a row does nothing
 - With one row there's nothing to move, so there's no handle.

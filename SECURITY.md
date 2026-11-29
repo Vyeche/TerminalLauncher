@@ -22,6 +22,14 @@ Realistic problems we want to hear about:
 - `install.sh` or the login entry **writing or deleting files** outside the launcher's own.
 - The kitty remote-control socket being **reachable by another user** on the same machine.
 
+## How the code is checked
+- Every pull request and every change to `main` (and the whole tree again each week) is scanned for
+  secrets (gitleaks), security bugs (semgrep) and known-vulnerable dependencies (trivy) on a
+  self-hosted runner. The scan reports; it doesn't block.
+- The Gauntlet (`scripts/check.sh`, run on every pull request here) also greps the tree for personal
+  data: home-folder paths, e-mail addresses and private words.
+- Pull requests here get a review from CodeRabbit.
+
 ## Supported versions
 
 | Version | Supported |

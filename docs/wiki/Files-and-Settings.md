@@ -65,9 +65,11 @@ A list of entries, in the order the window shows them. A made-up example:
 It's plain JSON, so you can, with care:
 - **Close the launcher first.** The window keeps the list in memory and writes all of it back the
   next time you add, edit, move, star, remove or open something, which would undo your edit.
-- **Keep a copy.** If the file isn't valid JSON, the launcher shows an empty list (and prints
-  `can't read …` when started from a terminal). Don't add anything then: the next save would replace
-  the broken file. Fix the JSON, then reopen the launcher.
+- **If the file isn't valid JSON** (a stray comma is enough), the launcher copies it to
+  `sessions.json.broken`, shows an empty list and says so in a note at the bottom of the window
+  (started from a terminal, it also prints `can't read …` with the line and column). Close the
+  launcher, fix the JSON in the `.broken` copy, and rename it back to `sessions.json`. The same goes
+  for `settings.json` (`settings.json.broken`).
 - Entries without a `folder` are dropped from the list, and gone from the file at the next save.
 - After changing `autostart` by hand, open the launcher and save any change (or run
   `bash install.sh`) so the login entry is added or removed to match.
