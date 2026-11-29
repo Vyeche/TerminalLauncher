@@ -60,5 +60,4 @@ echo '[{"name":"demo","folder":"'$T/proj'","kind":"omp","autostart":true}]' > $T
 python3 terminal-launcher.py --autostart --dry-run    # prints what would open
 python3 terminal-launcher.py                          # the window, showing the test list
 ```
-Close any launcher window you already have open first: a second start only brings that one to the
-front, with your real list.
+Your own launcher can stay open: a different config folder gets a window of its own.
