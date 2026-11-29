@@ -1,7 +1,8 @@
-# Byte the cat and badges
+# Byte and badges
 
-Byte is a small ginger cat that lives in the launcher's window. You never have to feed it, play
-with it or look after it: it's just there, and it does little things.
+Byte is a soft marshmallow buddy: a round top flowing into a soft, slightly pear-shaped body, little
+soft arms, chubby legs, big eyes and no mouth. It lives in the launcher's window. You never have to play with it or look after it: it's just there,
+and it does little things. (Until November 2026 Byte was a ginger cat.)
 
 ![Byte walks along the bottom of the window, climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "I'll be right back." and walks out of the right edge, then comes back in from the left](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/gifs/cat.gif)
 
@@ -18,17 +19,17 @@ Byte floats over the window and moves around on its own, every half a minute or 
   comes straight back.
 
 It walks along the floor and climbs straight up the margins and edges, so it never walks across your
-list. Only the cat itself catches clicks: the space around it and its speech bubble let them
+list. Only Byte itself catches clicks: the space around it and its speech bubble let them
 through. Rest the pointer on it for a second and it walks out of the way; while you drag a row it
 lets the drop through.
 
 ### Outside the window
 On a Wayland desktop an app can't put a little window of its own anywhere on the screen, so the
 launcher can make room instead (**☰ → Byte can leave the window**, off by default): its window is a bit wider than what you see, with a **see-through
-border** on the left and right (about the cat's width), and Byte can walk out there and sit beside
-the app. Clicks on the empty border go through to whatever is behind it; only the app, the cat (and
+border** on the left and right (about Byte's width), and Byte can walk out there and sit beside
+the app. Clicks on the empty border go through to whatever is behind it; only the app, Byte (and
 its bubble while it asks something) take them, plus a thin strip along each side of the app for
-resizing. The border goes away by itself when the window is maximized or full screen, or when the cat is
+resizing. The border goes away by itself when the window is maximized or full screen, or when Byte is
 hidden. An open window keeps its size when you flip the switch (the app just gets wider or narrower);
 the next time it opens, it makes the room itself. Out there Byte sits and walks along the bottom; it
 doesn't walk off past the border (the window's real edge is invisible, so it would look cut off).
@@ -45,18 +46,18 @@ A few things come with it, because the desktop still sees one bigger window:
   if you'd rather not have it.
 
 ## What it does
-- **Moves on its own:** it blinks every few seconds, and now and then winks, swishes its tail, twitches
-  an ear or looks around. From 11 at night to 6 in the morning it naps (*z z z*) between reactions.
+- **Moves on its own:** it blinks every few seconds, and now and then winks, swings its arms, gives a
+  little wave or looks around. From 11 at night to 6 in the morning it naps (*z z z*) between reactions.
 - **Says something:** when the window opens it says good morning (or afternoon, or evening) with
   today's date. After that, every 45 seconds or so, the next of these:
   - a **word of the day**: a computing word explained plainly, like *daemon* or *pipe*;
   - a **joke of the day**: short and silly, and the same one all day;
   - a **"did you know"**: a shell or launcher tip you can try right away, like `cd -` or Ctrl+R;
   - the greeting again.
-- **Poke it** (click): it wobbles on its feet, meows and asks "What can I do for you?" with buttons
-  **A tip**, **A joke** and **My badges**; its answer types out with a little cat chatter. Poke it
-  three times in a row and it purrs, with heart eyes. **×** closes the question.
-- **Pick it up and move it:** drag Byte with the mouse ("Wheee!"; it dangles with wide eyes). Let
+- **Poke it** (click): it wobbles on its feet, giggles and asks "What can I do for you?" with buttons
+  **A tip**, **A joke** and **My badges**; its answer types out with a little chatter while it
+  gestures. Poke it three times in a row and it has a giggle fit, with heart eyes. **×** closes the question.
+- **Pick it up and move it:** drag Byte with the mouse ("Wheee!", and a curious "ooo?"; it dangles with wide eyes, arms up and legs kicking). Let
   go in the empty space beside the list and it sits there; at the window's edge it hangs and peeks;
   out in the see-through border it drops to the bottom and sits beside the app; over the list or in mid-air it drops quickly to the floor. Then it stays put for about 40 seconds
   before wandering again. A plain click is still a poke.
@@ -67,13 +68,20 @@ A few things come with it, because the desktop still sees one bigger window:
   **☰ → Show tips again** brings them back). **☰ → Tips** turns offers off too.
 - **Its eyes follow your mouse** while the pointer is over the window, and look ahead again when it
   leaves.
-- **Its face shows how it feels:** big shiny eyes that turn happy (^ ^), wide, sleepy (the hour
-  before its nap), hearts (when petted) or sparkles (a badge); rosy cheeks; ears that perk up or droop;
-  a curly tail that wags; squash and stretch when it hops. While it asks something, it sits still and
+- **It shows how it feels with its eyes, cheeks, arms and legs** (it has no mouth):
+  - **Ta-da!**: both arms up and happy ^ ^ eyes, when you open your favorites or three or more at once;
+  - **super happy**: strong little red cheeks (a new favorite, saying hi a few times);
+  - **super excited**: star eyes and sparkles all around it (a new badge);
+  - **scared**: white eyes with a dark ring and its hands up, when something goes wrong (a failed
+    command in a kitty tab);
+  - **angry**: a frown and its arms stiff at its sides, if you keep poking it ("Hmph!");
+  - and wide, sleepy (the hour before its nap) or heart eyes; arms that wave and gesture while it
+    talks; legs that walk, tuck in for a hop and kick when it's carried; squash and stretch when it
+    hops. While it asks something, it sits still and
   keeps quiet until you answer or close it.
 - **Reacts** to what you do: a hop and a blush when a terminal becomes a favorite, a wave when
-  something opens, a nod when a dragged row lands, an ear twitch when you unstar one. The one-time
-  tips come from the cat too (they start with *Psst*).
+  something opens, a nod when a dragged row lands, a little arm flick when you unstar one. The one-time
+  tips come from Byte too (they start with *Psst*).
 
 ## Watching your kitty tabs
 In **My kitty window** mode, Byte keeps an eye on the kitty window the launcher opened and says what
@@ -115,7 +123,7 @@ have.
 | --- | --- |
 | ⭐ First star | Star a terminal |
 | 🌟 Collector | Have 5 favorites at once |
-| 🐾 Tidy paws | Drag a row to a new place |
+| 🧹 Neat and tidy | Drag a row to a new place |
 | 🚀 Squad | Open 3 or more terminals at once |
 | ☕ Regular | Open 25 terminals |
 | 🏃 Marathon | Open 100 terminals |
@@ -124,16 +132,16 @@ have.
 | 🧭 Explorer | Try all three **Open in** choices |
 | 🗣️ Polyglot | Keep 3 different kinds of entries in your list |
 | 🗺️ Wayfinder | Open a **Folder…** and keep it in the list |
-| 🐱 ??? | A secret (the badges window gives a hint) |
+| 💛 ??? | A secret (the badges window gives a hint) |
 
 Opening only counts for real opens, not with `--dry-run`. Badges and their counters are kept in
 `settings.json` ([Files and settings](Files-and-Settings#settingsjson)).
 
 ## Turning it off
-**☰ → Byte the cat** hides it, and its timers stop. **☰ → Byte can leave the window** (off by default)
+**☰ → Byte** hides it, and its timers stop. **☰ → Byte can leave the window** (off by default)
 lets it sit outside the app. Sounds have their own switch (**☰ → Sounds**),
-and the cat follows your desktop's animation setting: with animations off it sits still and only
+and Byte follows your desktop's animation setting: with animations off it sits still and only
 talks.
 
-Drawing the cat needs GTK's cairo bridge (`python3-gi-cairo` on Debian, Ubuntu and Pop!_OS). Without
-it the launcher works as usual and the cat stays hidden ([Installing](Installing)).
+Drawing Byte needs GTK's cairo bridge (`python3-gi-cairo` on Debian, Ubuntu and Pop!_OS). Without
+it the launcher works as usual and Byte stays hidden ([Installing](Installing)).

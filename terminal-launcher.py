@@ -34,7 +34,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # noqa: E402
 
-try:   # drawing the cat needs GTK's cairo bridge (python3-gi-cairo); without it the cat stays hidden
+try:   # drawing Byte needs GTK's cairo bridge (python3-gi-cairo); without it Byte stays hidden
     gi.require_foreign("cairo")
     HAVE_CAIRO = True
 except ImportError:
@@ -513,7 +513,7 @@ def recent_sessions(limit=30):
 # and kept in ~/.cache/terminal-launcher/sounds/. They play with whichever of pw-play, paplay, aplay or afplay (macOS)
 # is installed. Off with ☰ → Sounds, or with the desktop's own "event sounds" switch.
 SOUND_DIR = LOG.parent / "sounds"
-SOUND_VERSION = 7   # bump when the notes change, so the cached files are made again
+SOUND_VERSION = 8   # bump when the notes change, so the cached files are made again
 SOUND_PEAK = 0.18   # of full scale (about -15 dBFS): a soft tick, never an alert
 SOUNDS = {  # name: notes as (start s, frequency Hz, length s, loudness 0..1[, glide to Hz])
     "star": [(0.0, 784, 0.16, 1.0), (0.07, 1175, 0.24, 0.8)],                       # G5 → D6, up
@@ -566,14 +566,18 @@ def synth(notes, rate=44100):
     return [x / peak * SOUND_PEAK for x in buf]
 
 
-def _voice(syllables, rate=44100, seed=7):
-    """A small cat voice: a buzzy vocal source (harmonics of the pitch, softer as they go up) shaped by
-    three mouth resonances that move, so it says "m-e-o-w" instead of humming. No vibrato, a little
-    natural wobble and a breath of air, a quick start and a soft end, which keeps it a cat, not a ghost.
-    syllables: [(start s, length s, pitch [(at 0..1, Hz)], mouth [(at 0..1, (F1, F2, F3))], loudness,
-    trill Hz or 0 (a rolled "rrr" over the first half))]."""
+BYTE_TONE = (1.0, 0.22, 0.07, 0.02)   # Byte's voice: a soft, round, ocarina-like tone
+BYTE_BLIP = (1.0, 0.35, 0.12, 0.04)   # a touch brighter, for its chatter
+
+
+def _tones(notes, rate=44100, seed=3):
+    """Byte's little voice: soft round tones that glide (not a synthetic voice, which sounded stiff).
+    notes: dicts with start, dur, pitch [(at 0..1, Hz)] and optional vib (depth), vib_hz, trem (depth
+    0..1: giggly bubbles), trem_hz, amp, timbre, att (s), rel (share of the note). Each note swells in
+    and fades out smoothly, its vibrato fades in, and the pitch drifts a hair, so nothing sounds
+    mechanical."""
     rng = random.Random(seed)
-    total = max(s[0] + s[1] for s in syllables) + 0.03
+    total = max(n["start"] + n["dur"] for n in notes) + 0.05
     out = [0.0] * int(total * rate)
 
     def along(points, x):
@@ -581,95 +585,48 @@ def _voice(syllables, rate=44100, seed=7):
             if x <= xb:
                 u = (x - xa) / ((xb - xa) or 1)
                 u = u * u * (3 - 2 * u)
-                return va + (vb - va) * u if not isinstance(va, tuple) else tuple(a + (b - a) * u for a, b in zip(va, vb))
+                return va + (vb - va) * u
         return points[-1][1]
 
-    for start, length, pitch, mouth, amp, trill in syllables:
-        s0, n = int(start * rate), int(length * rate)
-        phase, wob, wob_to, air = 0.0, 0.0, 0.0, 0.0
-        gains = []
-        for k in range(n):
-            t, x = k / rate, k / max(1, n - 1)
-            if k % 64 == 0:                                   # the slow parts, every 1.5 ms
-                if k % 1323 == 0:
-                    wob_to = rng.uniform(-0.015, 0.015)       # a tiny natural wobble in the pitch
-                f0 = along(pitch, x)
-                forms = along(mouth, x)
-                top = int(5200 / f0)
-                gains = []
-                for h in range(1, top + 1):
-                    fh = h * f0
-                    res = sum(g / (1 + ((fh - fm) / bw) ** 2)
-                              for fm, bw, g in zip(forms, (110, 160, 260), (1.0, 0.7, 0.3)))
-                    gains.append(res / h ** 0.9)
-            wob += (wob_to - wob) * 0.002
-            phase += 2 * math.pi * f0 * (1 + wob) / rate
-            env = min(1.0, t / 0.02) * min(1.0, (length - t) / (0.35 * length)) ** 1.6
-            if trill and x < 0.5:
-                env *= 1 - 0.55 * (0.5 + 0.5 * math.cos(2 * math.pi * trill * t)) * (1 - x / 0.5)
-            air += 0.25 * (rng.uniform(-1, 1) - air)          # a breath of air, low-passed
-            v = sum(g * math.sin(h * phase) for h, g in enumerate(gains, 1))
-            out[s0 + k] += amp * env * (v + 0.05 * air)
+    for n in notes:
+        s0, cnt, dur = int(n["start"] * rate), int(n["dur"] * rate), n["dur"]
+        vib, vib_hz = n.get("vib", 0.018), n.get("vib_hz", 5.5)
+        trem, trem_hz = n.get("trem", 0.0), n.get("trem_hz", 9.0)
+        amp, timbre = n.get("amp", 1.0), n.get("timbre", BYTE_TONE)
+        att, rel = n.get("att", 0.04), n.get("rel", 0.45)
+        phase, drift, drift_to = 0.0, 0.0, 0.0
+        for k in range(cnt):
+            t, x = k / rate, k / max(1, cnt - 1)
+            if k % 2205 == 0:
+                drift_to = rng.uniform(-0.006, 0.006)
+            drift += (drift_to - drift) * 0.0008
+            f = along(n["pitch"], x) * (1 + drift + vib * min(1.0, x * 2.5) * math.sin(2 * math.pi * vib_hz * t))
+            phase += 2 * math.pi * f / rate
+            a = 0.5 - 0.5 * math.cos(math.pi * min(1.0, t / att))                    # a soft swell in
+            r = 0.5 - 0.5 * math.cos(math.pi * min(1.0, (dur - t) / (rel * dur)))     # and a soft fade
+            tr = 1 - trem * (0.5 - 0.5 * math.cos(2 * math.pi * trem_hz * t))
+            out[s0 + k] += amp * a * r * tr * sum(w * math.sin((h + 1) * phase) for h, w in enumerate(timbre))
     return out
 
 
-CAT_M = (450, 1300, 3000)  # closed mouth: "m", "rr"
-CAT_E = (750, 2300, 3600)  # "e"
-CAT_A = (1050, 1800, 3300)  # "a", wide open
-CAT_O = (650, 1150, 3000)  # "ow", rounding
+def _note(start, dur, pitch, **kw):
+    return dict(start=start, dur=dur, pitch=pitch, **kw)
 
 
-def _meow():
-    """A kitten's "mew": starts in the nose (m), opens up (e-a) and rounds off (ow), the pitch rising a
-    little and settling."""
-    return _voice([(0.0, 0.5, [(0, 620), (0.3, 900), (0.65, 860), (1, 600)],
-                    [(0, CAT_M), (0.18, CAT_E), (0.5, CAT_A), (1, CAT_O)], 1.0, 0)])
-
-
-def _chirp():
-    """A quick "mew?": short and high, the pitch going up like a question."""
-    return _voice([(0.0, 0.2, [(0, 700), (0.5, 850), (1, 1100)], [(0, CAT_M), (0.35, CAT_E), (1, CAT_A)], 1.0, 0)])
-
-
-def _babble():
-    """Chatter: "mew… mew?", two little meows, the second one asking."""
-    return _voice([(0.0, 0.28, [(0, 640), (0.35, 860), (1, 640)],
-                    [(0, CAT_M), (0.2, CAT_E), (0.55, CAT_A), (1, CAT_O)], 1.0, 0),
-                   (0.36, 0.34, [(0, 660), (0.5, 760), (1, 1000)],
-                    [(0, CAT_M), (0.25, CAT_E), (0.7, CAT_A), (1, CAT_E)], 0.9, 0)])
-
-
-def _purr(rate=44100, seed=3):
-    """A soft purr: breath (low-passed noise) in gentle thumps about 25 times a second, breathing out
-    and then, quieter and a touch slower, in. A real purr is air, not a tone."""
-    rng = random.Random(seed)
-    n = int(1.9 * rate)
-    noise = [rng.uniform(-1, 1) for _ in range(n)]
-    for _ in range(2):                                    # two gentle low-passes: a soft, dark hush
-        y, smooth = 0.0, []
-        for x in noise:
-            y += 0.04 * (x - y)
-            smooth.append(y)
-        noise = smooth
-    out, ph = [0.0] * n, 0.0
-    for k in range(n):
-        t = k / rate
-        for a, b, g, hz in ((0.0, 0.85, 1.0, 26), (0.9, 1.85, 0.6, 22)):   # out, in
-            if a <= t < b:
-                ph += hz / rate
-                pulse = (0.5 - 0.5 * math.cos(2 * math.pi * ph)) ** 3
-                out[k] = g * math.sin(math.pi * (t - a) / (b - a)) ** 0.8 * pulse * noise[k] * 8
-                break
-    return out
-
-
-# The cat's own voice, made here like the other sounds: brighter than the chimes (a cat needs its
-# "eee") and without the little room, whose echo made the old voice sound spooky
+# Byte's own voice (picked by ear by the owner): soft, cute and a little slow. It plays only when
+# you poke or lift it, never on its own.
 SOUND_MAKERS = {
-    "meow": lambda: warm(_meow(), soft=0.45, room=False),
-    "chirp": lambda: warm(_chirp(), soft=0.45, room=False),
-    "purr": lambda: warm(_purr(), soft=0.45, room=False),
-    "babble": lambda: warm(_babble(), soft=0.45, room=False),
+    "giggle": lambda: warm(_tones([                       # poked: a bubbly "hoo-hoo"
+        _note(0.00, 0.26, [(0, 560), (0.35, 700), (1, 640)], trem=0.45, trem_hz=11),
+        _note(0.30, 0.34, [(0, 640), (0.35, 820), (1, 700)], trem=0.45, trem_hz=11, amp=0.9)]), soft=0.35, room=False),
+    "curious": lambda: warm(_tones([                      # lifted up: a soft rising "ooo?"
+        _note(0.0, 0.48, [(0, 520), (0.5, 560), (1, 780)], vib=0.02)]), soft=0.35, room=False),
+    "cuddle": lambda: warm(_tones([                       # poke, poke, poke: a giggle fit
+        _note(i * 0.2, 0.18, [(0, f * 0.95), (0.4, f * 1.08), (1, f)], trem=0.35, trem_hz=12, amp=1 - 0.12 * i)
+        for i, f in enumerate((900, 860, 820, 760))]), soft=0.35, room=False),
+    "chatter": lambda: warm(_tones([                      # while its words type out: soft blips
+        _note(i * 0.15, 0.12, [(0, f * 0.96), (0.5, f * 1.05), (1, f)], timbre=BYTE_BLIP, att=0.02, vib=0.0, amp=0.9)
+        for i, f in enumerate((660, 784, 700, 880, 740))]), soft=0.35, room=False),
 }
 
 
@@ -743,16 +700,16 @@ CAT_WORDS = [  # (word, plain meaning): one per day
     ("TTY", "short for teletype; today it means a terminal device."),
 ]
 CAT_JOKES = [
-    "I don't chase mice. I chase cursors. They blink first.",
+    "I tried to catch the cursor. It blinked first.",
     "I napped on the keyboard. Now you have a folder called ffffffffff.",
-    "Bash, zsh, fish... honestly, I'm only here for the fish.",
-    "If it fits, I sit. Your terminal fits. Scooting over.",
-    "Git push? I prefer git purr.",
+    "Bash, zsh, fish... I mostly just like saying fish.",
+    "I'd help you type, but my hands are mostly round.",
+    "My favorite workout? Git push-ups.",
     "Ctrl+Z won't undo my nap. I checked.",
     "I asked htop how it was doing. It told me everything at once.",
     "Your folders have lovely names. I'd sit in every one of them.",
     "A tab walks into a window. The window says: make yourself at ~.",
-    "My nine lives? Eight are in terminal tabs. The ninth is napping.",
+    "I counted your tabs. Then I needed a nap.",
     "Every session here gets resumed. Nobody gets left behind. Not even me.",
     "I tried to sudo a nap. Turns out I already had permission.",
 ]
@@ -773,7 +730,7 @@ CAT_TIPS = [  # things you can check yourself in a shell or in the launcher
 BADGES = [  # (id, emoji, name, how to earn it; None = a secret until earned)
     ("first-star", "⭐", "First star", "Star a terminal."),
     ("collector", "🌟", "Collector", "Have 5 favorites at once."),
-    ("tidy-paws", "🐾", "Tidy paws", "Drag a row to a new place."),
+    ("tidy-paws", "🧹", "Neat and tidy", "Drag a row to a new place."),
     ("squad", "🚀", "Squad", "Open 3 or more terminals at once."),
     ("regular", "☕", "Regular", "Open 25 terminals."),
     ("marathon", "🏃", "Marathon", "Open 100 terminals."),
@@ -782,24 +739,30 @@ BADGES = [  # (id, emoji, name, how to earn it; None = a secret until earned)
     ("explorer", "🧭", "Explorer", "Try all three Open in choices."),
     ("polyglot", "🗣️", "Polyglot", "Keep 3 different kinds of entries in your list."),
     ("wayfinder", "🗺️", "Wayfinder", "Open a Folder… and keep it in the list."),
-    ("curious", "🐱", "Curious cat", None),   # pet the cat 10 times
+    ("curious", "💛", "Best buddies", None),   # say hi to Byte 10 times
 ]
-CAT_FUR, CAT_FUR_DARK, CAT_BELLY = (0.97, 0.64, 0.30), (0.86, 0.48, 0.18), (1.0, 0.91, 0.80)
-CAT_LINE, CAT_PINK, CAT_EYE = (0.25, 0.20, 0.27), (0.98, 0.56, 0.64), (0.16, 0.13, 0.20)
+CAT_TOP, CAT_BOTTOM = (1.0, 0.995, 0.985), (0.95, 0.91, 0.885)   # Byte: soft marshmallow, warmer below
+CAT_LINE, CAT_EYE = (0.38, 0.30, 0.38), (0.16, 0.12, 0.19)
+CAT_PINK, CAT_RED = (0.98, 0.60, 0.67), (0.92, 0.30, 0.40)       # happy cheeks; super happy cheeks
 CAT_GOLD = (1.0, 0.80, 0.20)
 
 
 def cat_pose(**kw):
-    """The cat's pose.
-    eyes: open, happy (^ ^), wide, sleepy, closed, love (hearts), star (sparkles); blink_l/blink_r 0..1
+    """Byte's pose.
+    eyes: open, happy (^ ^), wide, sleepy, closed, love (hearts), star (sparkles), scared (white with a
+    dark ring), angry (a frown, arms down); blink_l/blink_r 0..1
     close one eye (a blink, a wink). mouth: w (ω), smile, o, meow. ears: -1 droop .. 1 perk (ear: a
     twitch). tail: -1..1. look, look_y: where the eyes look, -1..1 on screen (left/up .. right/down,
     whichever way it faces). hop, paw: 0..1. blush: 0..1. squash: -1 stretch .. 1 squash. tilt: a
     wobble in radians. step: the walking phase (None when not walking). facing: 1 right, -1 left.
-    sleep: asleep (closed eyes, drooping ears, z z z)."""
+    sleep: asleep (closed eyes, z z z). held: being carried (the legs dangle). t: the clock, in seconds
+    (a wave and talking wiggle with it). tada: both arms up. sparkle: sparkles all around (super
+    excited). blush 1 (True): strong red cheeks (super happy). Byte has no mouth, ears or tail: those
+    keys move its arms."""
     p = {"eyes": "open", "blink_l": 0.0, "blink_r": 0.0, "mouth": "w", "ears": 0.0, "ear": 0.0, "tail": 0.0,
          "hop": 0.0, "paw": 0.0, "look": 0.0, "look_y": 0.0, "blush": 0.35, "squash": 0.0, "tilt": 0.0, "step": None,
-         "facing": 1, "sleep": False}
+         "facing": 1, "sleep": False, "held": False, "t": 0.0, "tada": False,
+         "sparkle": False}
     p.update(kw)
     return p
 
@@ -820,122 +783,165 @@ def _sparkle(cr, x, y, r):
 
 
 def draw_cat(cr, size, p):
-    """Draw Byte into a size × size square with cairo (130 units: the cat is about 100 tall, with room
-    above it to hop and stretch). Big shiny eyes with moods, rosy cheeks, a round head, a curly tail,
-    squash and stretch, and a wobble around its feet."""
+    """Draw Byte into a size × size square with cairo (130 units; Byte stands about 100 tall with its
+    feet at 125, leaving room above to hop). A soft marshmallow from the owner's sketch: a round top
+    flowing into a slightly pear-shaped body (curves only), little tapered arms, chubby legs under a
+    shallow arch, big eyes and no mouth. Its eyes, cheeks, arms and legs show how it feels. Every part is drawn twice (a thick
+    outline pass, then the fill over all of them), so the pieces melt into one soft shape while the
+    arms and legs still move. The cat's old pose keys still steer it: `tail` sways the arms, `ear`
+    flicks one, mouth "o" puts the hands up, mouth "meow" gestures (talking)."""
+    import cairo                                      # only called when GTK's cairo bridge is there
+
     def ellipse(x, y, rx, ry):
         cr.save(); cr.translate(x, y); cr.scale(max(rx, 0.01), max(ry, 0.01)); cr.arc(0, 0, 1, 0, 2 * math.pi)
         cr.restore()
 
-    def fill_stroke(fill, lw=2.6):
-        cr.set_source_rgb(*fill); cr.fill_preserve()
-        cr.set_source_rgb(*CAT_LINE); cr.set_line_width(lw); cr.stroke()
-
-    p = dict(p)
     blush = float(p["blush"]) if not isinstance(p["blush"], bool) else (1.0 if p["blush"] else 0.35)
-    ears = max(-1.0, min(1.0, p["ears"] + p.get("ear", 0.0) - (0.8 if p["sleep"] else 0.0)))
+    step, held, t, eyes = p.get("step"), p.get("held", False), p.get("t", 0.0), p["eyes"]
     cr.save()
     cr.scale(size / 130, size / 130)
-    if p.get("facing", 1) < 0:                    # walking left: draw it mirrored
+    if p.get("facing", 1) < 0:
         cr.translate(130, 0); cr.scale(-1, 1)
-    step = p.get("step")
     bob = 2.0 * abs(math.sin(step)) if step is not None else 0.0
-    cr.translate(15, 27 - p["hop"] * 14 - bob)
-    cr.set_line_join(1); cr.set_line_cap(1)      # round
-    cr.translate(50, 98); cr.rotate(p["tilt"])   # the wobble and squash/stretch happen around the feet
+    cr.translate(0, 27 - p["hop"] * 13 - bob)        # local y 98 is the floor (125 on the square)
+    cr.set_line_join(1); cr.set_line_cap(1)
+    cr.translate(65, 98); cr.rotate(p["tilt"])
     sq = p["squash"]
-    cr.scale(1 + 0.14 * sq, 1 - 0.16 * sq)
-    cr.translate(-50, -98)
-    t = p["tail"] if step is None else 0.6 * math.sin(step * 0.5)    # tail: a curl that wags
-    cr.move_to(64, 90)
-    cr.curve_to(84, 94, 96 + 5 * t, 78, 90 + 8 * t, 64)
-    cr.curve_to(86 + 8 * t, 56, 78 + 10 * t, 58, 82 + 9 * t, 64)
-    cr.set_source_rgb(*CAT_LINE); cr.set_line_width(10.5); cr.stroke_preserve()
-    cr.set_source_rgb(*CAT_FUR); cr.set_line_width(5.5); cr.stroke()
-    ellipse(50, 80, 21, 17); fill_stroke(CAT_FUR)                      # a small round body
-    ellipse(50, 83, 12, 11); cr.set_source_rgb(*CAT_BELLY); cr.fill()
-    lift = 3.5 * math.sin(step) if step is not None else 0.0            # walking: the paws take turns
-    ellipse(40, 96 - max(0.0, lift), 6.5, 4.2); fill_stroke(CAT_FUR)
-    if p["paw"] <= 0:
-        ellipse(60, 96 - max(0.0, -lift), 6.5, 4.2); fill_stroke(CAT_FUR)
-    for side in (-1, 1):                                                 # ears: perk (1) or droop (-1)
-        cr.save(); cr.translate(50 + side * 19, 22 + 2 * max(0, -ears))
-        cr.rotate(side * (0.32 + 0.45 * max(0, -ears) - 0.12 * max(0, ears)))
-        cr.move_to(-10, 9); cr.line_to(0, -13 - 3 * max(0, ears)); cr.line_to(10, 9); cr.close_path()
-        fill_stroke(CAT_FUR)
-        cr.move_to(-5, 6); cr.line_to(0, -6 - 2 * max(0, ears)); cr.line_to(5, 6); cr.close_path()
-        cr.set_source_rgb(*CAT_PINK); cr.fill(); cr.restore()
-    ellipse(50, 42, 31, 25); fill_stroke(CAT_FUR)                      # a big round head
-    cr.set_source_rgb(*CAT_FUR_DARK); cr.set_line_width(2.4)
-    for x in (44, 50, 56):
-        cr.move_to(x, 19.5); cr.line_to(x, 25); cr.stroke()
-    for x in (31, 69):                                                   # rosy cheeks
-        ellipse(x, 51, 5.2, 3.0); cr.set_source_rgba(*CAT_PINK, 0.25 + 0.5 * blush); cr.fill()
-    look = (p["look"] * p.get("facing", 1) if step is None else 0.6) * 4.4   # walking: ahead
-    cr.save(); cr.translate(0, p.get("look_y", 0.0) * 3.4 if step is None else 0.0)
-    for x, blink in ((38, p["blink_l"]), (62, p["blink_r"])):         # the eyes
-        kind = "closed" if p["sleep"] else ("happy" if blink >= 0.5 and p["eyes"] == "open" and blink < 0.85
-                                            else "closed" if blink >= 0.5 else p["eyes"])
-        ex = x + look
-        if kind in ("open", "wide", "sleepy"):
-            rx, ry = (7.6, 9.4) if kind == "wide" else (6.6, 8.2)
-            ry *= 1 - 0.8 * blink
-            ellipse(ex, 43, rx, ry); cr.set_source_rgb(*CAT_EYE); cr.fill()
-            ellipse(ex + 2.2, 39.5, 2.6 if kind == "wide" else 2.2, (2.8 if kind == "wide" else 2.4) * (1 - blink))
-            cr.set_source_rgb(1, 1, 1); cr.fill()
-            ellipse(ex - 2.4, 47, 1.2, 1.2 * (1 - blink)); cr.set_source_rgba(1, 1, 1, 0.85); cr.fill()
-            if kind == "sleepy":                      # a soft, curved lid over the top half
-                cr.move_to(ex - rx - 1.5, 44); cr.curve_to(ex - rx, 33, ex + rx, 33, ex + rx + 1.5, 44)
-                cr.curve_to(ex + rx * 0.5, 46.5, ex - rx * 0.5, 46.5, ex - rx - 1.5, 44)
-                cr.set_source_rgb(*CAT_FUR); cr.fill()
-                cr.move_to(ex - rx - 0.5, 44); cr.curve_to(ex - rx * 0.4, 46.6, ex + rx * 0.4, 46.6, ex + rx + 0.5, 44)
-                cr.set_source_rgb(*CAT_LINE); cr.set_line_width(2.2); cr.stroke()
-        elif kind == "happy":                         # ^ ^
-            cr.move_to(ex - 6, 45); cr.curve_to(ex - 3, 37, ex + 3, 37, ex + 6, 45)
-            cr.set_source_rgb(*CAT_LINE); cr.set_line_width(2.8); cr.stroke()
-        elif kind == "closed":                        # asleep or blinking: a soft downward arc
-            cr.move_to(ex - 6, 42); cr.curve_to(ex - 3, 47, ex + 3, 47, ex + 6, 42)
-            cr.set_source_rgb(*CAT_LINE); cr.set_line_width(2.6); cr.stroke()
-        elif kind == "love":
-            _heart(cr, ex, 43, 5.0); cr.set_source_rgb(*CAT_PINK); cr.fill_preserve()
-            cr.set_source_rgb(*CAT_LINE); cr.set_line_width(1.4); cr.stroke()
-        elif kind == "star":
-            ellipse(ex, 43, 6.6, 8.2); cr.set_source_rgb(*CAT_EYE); cr.fill()
-            _sparkle(cr, ex, 43, 5.4); cr.set_source_rgb(*CAT_GOLD); cr.fill()
-    cr.restore()
-    if p["paw"] > 0:                                  # the waving paw, in front of the cheek
-        a = p["paw"]
-        cr.save(); cr.translate(76 + 4 * a, 80 - 22 * a); cr.rotate(-0.5 * a)
-        ellipse(0, 0, 6.2, 7.2); fill_stroke(CAT_FUR)
-        cr.set_source_rgb(*CAT_LINE); cr.set_line_width(1.2)
-        for dx in (-2.4, 0, 2.4):
-            cr.move_to(dx, -6.5); cr.line_to(dx, -3.5); cr.stroke()
-        cr.restore()
-    cr.move_to(48, 52); cr.line_to(52, 52); cr.line_to(50, 54.5); cr.close_path()   # nose and mouth
-    cr.set_source_rgb(*CAT_PINK); cr.fill()
-    cr.set_source_rgb(*CAT_LINE); cr.set_line_width(1.8)
-    if p["mouth"] == "w":
-        cr.arc(47.6, 55, 2.4, 0.05 * math.pi, 0.95 * math.pi); cr.stroke()
-        cr.arc(52.4, 55, 2.4, 0.05 * math.pi, 0.95 * math.pi); cr.stroke()
-    elif p["mouth"] == "meow":                        # open, with a little tongue
-        cr.move_to(45.5, 55.5); cr.curve_to(46, 63, 54, 63, 54.5, 55.5); cr.close_path()
-        cr.set_source_rgb(0.55, 0.20, 0.28); cr.fill_preserve(); cr.set_source_rgb(*CAT_LINE); cr.stroke()
-        ellipse(50, 60.2, 2.6, 1.6); cr.set_source_rgb(*CAT_PINK); cr.fill()
-    elif p["mouth"] == "o":
-        ellipse(50, 58, 2.4, 3); cr.fill()
-    else:
-        cr.arc(50, 54, 5, 0.15 * math.pi, 0.85 * math.pi); cr.stroke()
-    cr.set_line_width(1.1)                            # whiskers
-    for side in (-1, 1):
-        for dy in (-1.5, 2):
-            cr.move_to(50 + side * 13, 53 + dy * 0.6); cr.line_to(50 + side * 29, 51 + dy * 2.2); cr.stroke()
-    cr.restore()
+    cr.scale(1 + 0.2 * sq, 1 - 0.2 * sq)              # soft: it squishes like a marshmallow
+    cr.translate(-65, -98)
+
+    # arms: angle from hanging down, outward positive
+    rest = 0.55
+    a_l = a_r = rest
+    if step is not None:
+        a_l, a_r = rest + 0.35 * math.sin(step), rest - 0.35 * math.sin(step)
     if p["sleep"]:
-        cr.save(); cr.scale(size / 130, size / 130)
-        cr.select_font_face("Sans", 0, 1)
-        for x, y, fs in ((96, 34, 12), (106, 23, 9), (114, 15, 7)):
-            cr.set_font_size(fs); cr.move_to(x, y); cr.set_source_rgba(*CAT_LINE, 0.75); cr.show_text("z")
+        a_l = a_r = 0.3
+    if p["tail"] and not held:
+        a_l, a_r = a_l + 0.35 * p["tail"], a_r - 0.35 * p["tail"]
+    if p.get("ear", 0.0):
+        a_l += 0.8 * p["ear"]
+    if p["hop"] > 0.05 or eyes == "star" or p.get("tada"):   # cheering, ta-da: both arms up
+        up = max(p["hop"], 1.0 if (eyes == "star" or p.get("tada")) else 0.0)
+        a_l = a_r = rest + 1.95 * up
+    if p["mouth"] == "o" or held:                    # surprised, scared or lifted: hands up
+        a_l = a_r = 2.1
+    if p["mouth"] == "meow":                         # talking: one hand out, gesturing
+        a_r = 1.45 + 0.3 * math.sin(t * 9)
+    if p["paw"] > 0:                                 # waving
+        a_r = rest + (2.5 - rest) * p["paw"] + 0.3 * math.sin(t * 14) * p["paw"]
+    if eyes == "angry" and not held:                 # angry: arms down at its sides
+        a_l = a_r = 0.12
+    if step is not None:
+        l_l, l_r = 0.3 * math.sin(step), -0.3 * math.sin(step)
+    elif held:
+        l_l, l_r = 0.1 + 0.35 * p["tail"], 0.1 - 0.35 * p["tail"]
+    elif p["hop"] > 0.05:
+        l_l = l_r = 0.1 + 0.2 * p["hop"]
+    else:
+        l_l = l_r = 0.0
+
+    def body():
+        """One soft marshmallow shape: a round top that flows into a slightly pear-shaped body, with a
+        shallow arch between the legs. Curves only, no straight sides."""
+        cr.new_sub_path()
+        cr.move_to(65, 15)
+        cr.curve_to(79, 15, 88, 23, 88, 36)
+        cr.curve_to(88, 44, 86, 48, 86.5, 54)
+        cr.curve_to(87, 64, 91, 73, 90, 82)
+        cr.curve_to(89.5, 88.5, 85, 91, 78, 91)
+        cr.line_to(72.5, 91)
+        cr.curve_to(71.5, 86.5, 58.5, 86.5, 57.5, 91)
+        cr.line_to(52, 91)
+        cr.curve_to(45, 91, 40.5, 88.5, 40, 82)
+        cr.curve_to(39, 73, 43, 64, 43.5, 54)
+        cr.curve_to(44, 48, 42, 44, 42, 36)
+        cr.curve_to(42, 23, 51, 15, 65, 15)
+        cr.close_path()
+
+    def nub(x, y, ang, length, r1, r2):
+        """A soft tapered limb: round and thick where it joins, rounder and smaller at the tip."""
+        cr.save(); cr.translate(x, y); cr.rotate(-ang)
+        cr.new_sub_path()
+        cr.arc(0, length, r2, 0, math.pi)
+        cr.line_to(-r1, 0)
+        cr.arc(0, 0, r1, math.pi, 2 * math.pi)
+        cr.close_path()
         cr.restore()
+
+    shapes = [
+        lambda: nub(52, 84, -l_l, 8.5, 7.6, 7.0),          # chubby legs
+        lambda: nub(78, 84, l_r, 8.5, 7.6, 7.0),
+        lambda: nub(46.5, 55, -a_l, 13.5, 6.4, 4.6),       # little soft arms
+        lambda: nub(83.5, 55, a_r, 13.5, 6.4, 4.6),
+        body,
+    ]
+    fill = cairo.LinearGradient(0, 12, 0, 100)
+    fill.add_color_stop_rgb(0, *CAT_TOP); fill.add_color_stop_rgb(1, *CAT_BOTTOM)
+    lw = 2.2
+    for make in shapes:                               # outline pass
+        cr.new_path(); make(); cr.set_source_rgb(*CAT_LINE); cr.set_line_width(2 * lw); cr.stroke()
+    for make in shapes:                               # fill pass: the seams vanish
+        cr.new_path(); make(); cr.set_source(fill); cr.fill()
+    ellipse(55, 22, 7.0, 3.4); cr.set_source_rgba(1, 1, 1, 0.9); cr.fill()      # a soft sheen
+
+    eye_y, eye_dx = 38, 9.0
+    if blush >= 0.95:                                 # super happy: strong little red ovals
+        for x in (65 - eye_dx - 5.6, 65 + eye_dx + 5.6):
+            ellipse(x, eye_y + 8.0, 4.4, 2.7); cr.set_source_rgba(*CAT_RED, 0.85); cr.fill()
+    elif blush > 0.45:                                # happy: a soft pink
+        for x in (65 - eye_dx - 5.6, 65 + eye_dx + 5.6):
+            ellipse(x, eye_y + 8.0, 4.2, 2.5); cr.set_source_rgba(*CAT_PINK, blush * 0.6); cr.fill()
+    look = (p["look"] * p.get("facing", 1) if step is None else 0.6) * 3.2
+    cr.save(); cr.translate(0, p.get("look_y", 0.0) * 2.4 if step is None else 0.0)
+    for side, x, blink in ((-1, 65 - eye_dx, p["blink_l"]), (1, 65 + eye_dx, p["blink_r"])):
+        kind = "closed" if p["sleep"] else ("happy" if blink >= 0.5 and eyes == "open" and blink < 0.85
+                                            else "closed" if blink >= 0.5 else eyes)
+        ex = x + look
+        if kind in ("open", "wide", "sleepy", "angry"):
+            rx, ry = (5.8, 7.8) if kind == "wide" else (5.0, 5.8) if kind == "angry" else (5.0, 6.9)
+            ry *= 1 - 0.8 * blink
+            ellipse(ex, eye_y, rx, ry); cr.set_source_rgb(*CAT_EYE); cr.fill()
+            ellipse(ex + 1.7, eye_y - 2.8, 2.0, 2.3 * (1 - blink)); cr.set_source_rgb(1, 1, 1); cr.fill()
+            ellipse(ex - 1.8, eye_y + 3.0, 1.0, 1.1 * (1 - blink)); cr.set_source_rgba(1, 1, 1, 0.9); cr.fill()
+            if kind == "sleepy":                      # heavy lids
+                cr.rectangle(ex - rx - 1, eye_y - ry - 1, 2 * rx + 2, ry + 1); cr.set_source(fill); cr.fill()
+                cr.move_to(ex - rx - 0.5, eye_y); cr.line_to(ex + rx + 0.5, eye_y)
+                cr.set_source_rgb(*CAT_EYE); cr.set_line_width(2.1); cr.stroke()
+            if kind == "angry":                       # brows down toward the middle: a frown
+                cr.move_to(ex + side * 6.0, eye_y - 11.0); cr.line_to(ex - side * 4.2, eye_y - 7.0)
+                cr.set_source_rgb(*CAT_EYE); cr.set_line_width(2.5); cr.stroke()
+        elif kind == "scared":                        # white eyes with a dark ring
+            ellipse(ex, eye_y, 5.3, 7.0); cr.set_source_rgb(1, 1, 1); cr.fill_preserve()
+            cr.set_source_rgb(*CAT_EYE); cr.set_line_width(2.4); cr.stroke()
+        elif kind == "happy":
+            cr.move_to(ex - 4.4, eye_y + 2); cr.curve_to(ex - 2.2, eye_y - 4.4, ex + 2.2, eye_y - 4.4, ex + 4.4, eye_y + 2)
+            cr.set_source_rgb(*CAT_EYE); cr.set_line_width(2.6); cr.stroke()
+        elif kind == "closed":
+            cr.move_to(ex - 4.4, eye_y - 1); cr.curve_to(ex - 2.2, eye_y + 3.6, ex + 2.2, eye_y + 3.6, ex + 4.4, eye_y - 1)
+            cr.set_source_rgb(*CAT_EYE); cr.set_line_width(2.4); cr.stroke()
+        elif kind == "love":
+            _heart(cr, ex, eye_y, 4.1); cr.set_source_rgb(*CAT_PINK); cr.fill_preserve()
+            cr.set_source_rgb(*CAT_LINE); cr.set_line_width(1.2); cr.stroke()
+        elif kind == "star":
+            _sparkle(cr, ex, eye_y, 5.4); cr.set_source_rgb(*CAT_GOLD); cr.fill_preserve()
+            cr.set_source_rgb(*CAT_LINE); cr.set_line_width(1.0); cr.stroke()
+    cr.restore()
+    cr.restore()
+    cr.save(); cr.scale(size / 130, size / 130)
+    if p.get("sparkle"):                              # super excited: sparkles all around it
+        for i, (x, y, r) in enumerate(((20, 52, 5.5), (110, 46, 6.5), (14, 92, 4.0), (117, 88, 4.8),
+                                       (32, 28, 3.6), (99, 24, 4.2))):
+            k = 0.65 + 0.35 * math.sin(t * 7 + i * 1.9)
+            _sparkle(cr, x, y - p["hop"] * 12, r * k); cr.set_source_rgb(*CAT_GOLD); cr.fill_preserve()
+            cr.set_source_rgb(*CAT_LINE); cr.set_line_width(0.9); cr.stroke()
+    if p["sleep"]:
+        cr.select_font_face("Sans", 0, 1)
+        for x, y, fs in ((92, 42, 12), (102, 32, 9), (110, 24, 7)):
+            cr.new_path(); cr.set_font_size(fs); cr.move_to(x, y); cr.text_path("z")
+            cr.set_source_rgb(*CAT_TOP); cr.set_line_width(2.5); cr.stroke_preserve()
+            cr.set_source_rgb(*CAT_LINE); cr.fill()
+    cr.restore()
 
 
 def cat_line(kind, now, extra=None):
@@ -973,7 +979,7 @@ def cat_gaze(cat_at, size, pointer):
     (None: straight ahead): toward it, and less when it's right at its face."""
     if pointer is None:
         return (0.0, 0.0)
-    dx, dy = pointer[0] - (cat_at[0] + size * 0.5), pointer[1] - (cat_at[1] + size * 0.54)   # from its eyes
+    dx, dy = pointer[0] - (cat_at[0] + size * 0.5), pointer[1] - (cat_at[1] + size * 0.5)   # from its eyes
     d = math.hypot(dx, dy)
     if d < 1:
         return (0.0, 0.0)
@@ -1451,6 +1457,7 @@ class Cat:
         self.list_box = lambda: None   # the Window gives the list's (x, y, w, h) on the overlay
         self.inset = 0             # the see-through border on each side (Byte can step out into it)
         self.on_moved = None       # the Window updates which parts of it take clicks
+        self.on_lift = None        # the Window plays its "ooo?" when you pick it up
         self.bubble_box = None     # where the bubble was last put: (x, y, w, h) on the overlay
         self.x, self.y = 12.0, 0.0
         self.target = None         # (x, y) while walking
@@ -1464,9 +1471,9 @@ class Cat:
         self.placed = False
         self.area = Gtk.DrawingArea(content_width=self.SIZE, content_height=self.SIZE,
                                     halign=Gtk.Align.START, valign=Gtk.Align.START,
-                                    tooltip_text="Byte, the launcher's cat. Click to say hi.")
+                                    tooltip_text="Byte, the launcher's buddy. Click to say hi.")
         self.area.set_draw_func(lambda _a, cr, w, h: draw_cat(cr, min(w, h), self._pose_now()))
-        self.area.update_property([Gtk.AccessibleProperty.LABEL], ["Byte, the launcher's cat"])
+        self.area.update_property([Gtk.AccessibleProperty.LABEL], ["Byte, the launcher's buddy"])
         self.held = False          # being carried by the pointer
         self.placed_at = (0, 0)    # where the cat was last put on screen
         self.dragged = False       # the last press turned into a drag (so it isn't a poke)
@@ -1541,13 +1548,13 @@ class Cat:
             if self.y >= floor - 4:
                 # on the floor: talk beside it, in the empty strip the list keeps at the bottom, so the
                 # bubble (and its buttons) never covers a row
-                right = cx + self.SIZE + 4
-                bx = right if right + bw <= w - 6 else cx - bw - 4
+                right = cx + self.SIZE * 0.78          # Byte fills the middle of its square
+                bx = right if right + bw <= w - 6 else cx + self.SIZE * 0.22 - bw
                 bx = min(max(bx, 6), max(6, w - bw - 6))
                 by = h - bh - 8
             else:
                 bx = min(max(cx + self.SIZE / 2 - bw / 2, 6), max(6, w - bw - 6))
-                by = self.y - bh - 4
+                by = self.y + self.SIZE * 0.3 - bh - 2     # just above its head (it starts lower in its square)
                 if by < 6:
                     by = self.y + self.SIZE + 4
             rect.x, rect.y, rect.width, rect.height = round(bx), round(min(by, h - bh - 6)), bw, bh
@@ -1657,7 +1664,9 @@ class Cat:
         self.close_question()
         self.held, self.target, self.path = True, None, []
         self.spot = "held"
-        self.say(self.rng.choice(["Wheee!", "Whoa, up we go!", "Hehe, careful!", "Mrrp! Where to?"]), 3)
+        self.say(self.rng.choice(["Wheee!", "Whoa, up we go!", "Hehe, careful!", "Ooh! Where to?"]), 3)
+        if self.on_lift:
+            self.on_lift()
         self._ensure_frames()
 
     def drag_to(self, x, y):
@@ -1846,7 +1855,7 @@ class Cat:
         self.say(cat_line(kind, self.now(), self.turn), 10)
 
     def set_badge_count(self, n):
-        self.tip_base = f"Byte, the launcher's cat. 🏅 {n}/{len(BADGES)} badges. Click to say hi."
+        self.tip_base = f"Byte, the launcher's buddy. 🏅 {n}/{len(BADGES)} badges. Click to say hi."
         self.area.set_tooltip_text(self.tip_base)
 
     # ---------- moving ----------
@@ -1898,6 +1907,7 @@ class Cat:
         if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
             self.gaze = self.gaze_target()             # no frames to turn them: look there at once
         p["look"], p["look_y"] = self.gaze             # toward the pointer (walking looks ahead instead)
+        p["t"] = time.monotonic()
         p["sleep"] = self.asleep() and not self.anims and not self.target
         if not p["sleep"] and self.now().hour == 22:   # the hour before its nap: heavy eyelids
             p["eyes"] = "sleepy"
@@ -1905,7 +1915,7 @@ class Cat:
         if self.typing:                                # talking: lip sync with the typing
             p["mouth"] = "meow" if getattr(self, "talk", False) else "w"
         if self.held:                                  # carried: wide eyes, perked ears, a swinging tail
-            p.update(eyes="wide", mouth="o", ears=1.0, squash=-0.35, blush=0.8, look=0.0, look_y=0.0,
+            p.update(eyes="wide", mouth="o", ears=1.0, squash=-0.35, blush=0.8, look=0.0, look_y=0.0, held=True,
                      tail=math.sin(time.monotonic() * 7) * 0.9)
             return p
         if self.spot == "peek" and not self.target:   # peeking in from the edge faces inward (and looks
@@ -1922,9 +1932,14 @@ class Cat:
             elif kind == "hop":
                 p["hop"] = bump; p["mouth"] = "smile"; p["blush"] = True
                 p["eyes"] = "happy"; p["squash"] = -0.5 * bump; p["ears"] = 0.6
-            elif kind == "badge":                      # a badge: a big stretchy hop with sparkly eyes
-                p["hop"] = bump; p["squash"] = -0.6 * bump; p["eyes"] = "star"; p["mouth"] = "smile"
-                p["blush"] = 1.0; p["ears"] = 1.0
+            elif kind == "badge":                      # a badge: super excited, with sparkles all around
+                p["hop"] = bump; p["squash"] = -0.5 * bump; p["eyes"] = "star"; p["mouth"] = "smile"
+                p["blush"] = 1.0; p["ears"] = 1.0; p["sparkle"] = True
+            elif kind == "tada":                       # ta-da: arms up, super happy, a little hop
+                p["tada"] = True; p["hop"] = 0.5 * bump; p["squash"] = -0.2 * bump; p["eyes"] = "happy"
+                p["blush"] = 1.0; p["sparkle"] = f < 0.8
+            elif kind == "angry":                      # hmph: a frown, arms down, a little shake
+                p["eyes"] = "angry"; p["blush"] = 0.0; p["tilt"] = 0.05 * math.sin(f * 6 * math.pi)
             elif kind == "wave":
                 p["paw"] = min(1.0, bump * 1.5); p["tail"] = math.sin(f * 4 * math.pi) * 0.3
                 p["mouth"] = "smile"; p["eyes"] = "happy"
@@ -1943,8 +1958,8 @@ class Cat:
                 p["mouth"] = "meow" if f < 0.85 else "w"; p["eyes"] = "happy"; p["ears"] = 0.8
             elif kind == "love":                       # being petted: heart eyes and a happy blush
                 p["eyes"] = "love"; p["mouth"] = "smile"; p["blush"] = True; p["tail"] = math.sin(f * 6 * math.pi) * 0.6
-            elif kind == "surprise":
-                p["mouth"] = "o"; p["ear"] = bump
+            elif kind == "surprise":                   # something went wrong: scared, hands up
+                p["mouth"] = "o"; p["eyes"] = "scared"; p["squash"] = 0.15 * bump
         return p
 
     def _idle(self):
@@ -2036,7 +2051,8 @@ class Cat:
         if self.spot == "away":
             self.come_back()
         self.say(text, hold)
-        self.play(move, {"blink": 0.18, "hop": 0.5, "wave": 1.1, "nod": 0.5, "badge": 1.0}.get(move, 0.8))
+        self.play(move, {"blink": 0.18, "hop": 0.5, "wave": 1.1, "nod": 0.5, "badge": 1.4, "tada": 1.6,
+                         "angry": 1.6, "surprise": 1.2}.get(move, 0.8))
 
 
 class Window(Adw.ApplicationWindow):
@@ -2125,13 +2141,13 @@ class Window(Adw.ApplicationWindow):
         primary.append("Tips", "win.tips")
         primary.append("Show tips again", "win.tips-again")
         cat_menu = Gio.Menu()
-        cat_menu.append("Byte the cat", "win.cat")
+        cat_menu.append("Byte", "win.cat")
         cat_menu.append("Byte watches my kitty tabs", "win.watch")
         cat_menu.append("Byte can leave the window", "win.outside")
         cat_menu.append("Badges…", "win.badges")
         primary.append_section(None, cat_menu)
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=primary,
-                                       tooltip_text="Sounds, tips, the cat and your badges"))
+                                       tooltip_text="Sounds, tips, Byte and your badges"))
         self.open_btn = Adw.SplitButton(menu_model=menu, css_classes=["suggested-action"],
                                         dropdown_tooltip="Choose where terminals open, or open your favorites")
         self.open_btn.connect("clicked", lambda *_: self._open_many())
@@ -2147,6 +2163,7 @@ class Window(Adw.ApplicationWindow):
         self.cat = Cat(self.stage, self._pet)
         self.cat.list_box = self._list_box
         self.cat.on_moved = self._update_input_region
+        self.cat.on_lift = lambda: self._sound("curious")
         self.cat.set_badge_count(len(self._badges()))
         self.cat.set_visible(self.cat_on)
         if self.cat_on:
@@ -2592,9 +2609,9 @@ class Window(Adw.ApplicationWindow):
             earned = bid in got
             if earned:
                 when = datetime.strptime(got[bid], "%Y-%m-%d")
-                sub = f"{how or 'You said hi to the cat a lot.'} Earned {when.strftime('%B')} {when.day}."
+                sub = f"{how or 'You said hi to Byte a lot.'} Earned {when.strftime('%B')} {when.day}."
             else:
-                sub = how or "A secret. Maybe say hi to the cat?"
+                sub = how or "A secret. Maybe say hi to Byte?"
             row = Adw.ActionRow(title=name if earned or how else "???", subtitle=sub)
             icon = Gtk.Label(label=emoji if earned else "🔒", css_classes=["title-1"] + ([] if earned else ["dim-label"]))
             row.add_prefix(icon)
@@ -2651,30 +2668,37 @@ class Window(Adw.ApplicationWindow):
         return False
 
     def _pet(self):
-        """Poking the cat: it wobbles and meows, then asks what it can do (a tip, a joke, your badges).
-        A few pokes in a row and it purrs instead. Ten pokes in all earn a secret badge."""
+        """Poking Byte: it wobbles and giggles, then asks what it can do (a tip, a joke, your badges).
+        A few pokes in a row and it has a giggle fit; keep going and it frowns. Ten pokes in all earn a secret badge."""
         now = time.monotonic()
         self._pokes = [t for t in getattr(self, "_pokes", []) if now - t < 6] + [now]
         self.cat.play("wobble", 0.7)
         if self._bump("pets") >= 10 and self._award("curious"):
             return
-        if len(self._pokes) >= 3:                      # pet, pet, pet: purr
-            self._pokes = []
+        if len(self._pokes) >= 3 and now - getattr(self, "_loved", -99) < 10:   # still poking: hmph
+            self._pokes, self._loved = [], -99
             self.cat.close_question()
-            self._sound("purr")
-            self.cat.play("love", 2.0)
-            self.cat.say(self.cat.rng.choice(["Purrrr…", "Mmm, purrrr.", "Prrrrr. That's the spot."]), 4)
+            self.cat.play("angry", 1.6)
+            self.cat.say(self.cat.rng.choice(["Hmph! That's enough poking.", "Hey! I'm not a button.",
+                                              "Hmph. I need a minute."]), 4)
             return
-        self._sound("meow")
-        GLib.timeout_add(250, lambda: self.cat.play("meow", 0.8) and False)   # after the wobble, in time with the mew
-        name = self.cat.rng.choice(["Hi!", "Mrrp?", "Oh, hello!", "Meow!"])
+        if len(self._pokes) >= 3:                      # poke, poke, poke: a giggle fit
+            self._pokes, self._loved = [], now
+            self.cat.close_question()
+            self._sound("cuddle")
+            self.cat.play("love", 2.0)
+            self.cat.say(self.cat.rng.choice(["Hehe, that tickles!", "Mmm, that's nice.", "Aww. You're the best."]), 4)
+            return
+        self._sound("giggle")
+        GLib.timeout_add(250, lambda: self.cat.play("meow", 0.8) and False)   # after the wobble, in time with the giggle
+        name = self.cat.rng.choice(["Hi!", "Hm?", "Oh, hello!", "Hey there!"])
 
         def tip():
-            self._sound("babble")
+            self._sound("chatter")
             self.cat.say(cat_line("tip", self.cat.now(), int(now)), 14, typed=True)
 
         def joke():
-            self._sound("babble")
+            self._sound("chatter")
             self.cat.say(cat_line("joke", self.cat.now(), int(now)) if self.cat.rng.random() < 0.5
                          else self.cat.rng.choice(CAT_JOKES), 12, typed=True)
         self.cat.ask(f"{name} What can I do for you?", [("A tip", tip), ("A joke", joke),
@@ -2711,7 +2735,7 @@ class Window(Adw.ApplicationWindow):
         name = act.get_name()
         if name == "cat" and on and not HAVE_CAIRO:
             act.set_state(GLib.Variant("b", False))
-            self._toast("The cat needs python3-gi-cairo (sudo apt install python3-gi-cairo)")
+            self._toast("Byte needs python3-gi-cairo (sudo apt install python3-gi-cairo)")
             return
         save_setting(name, on)
         if name == "sounds":
@@ -3050,7 +3074,9 @@ class Window(Adw.ApplicationWindow):
         if len(picked) >= 3:
             awarded = self._award("squad") or awarded
         if not awarded:
-            self._say("wave", ("★ " if favorites else "") + what + (". A whole squad!" if len(picked) >= 3 else "."))
+            big = favorites or len(picked) >= 3            # a few at once: ta-da!
+            self._say("tada" if big else "wave", ("Ta-da! " if big else "") + ("★ " if favorites else "") + what
+                      + (". A whole squad!" if len(picked) >= 3 else "."))
 
     def _edit(self, i):
         def on_save(entry):

@@ -4,6 +4,16 @@ Changes you'd notice, newest first. To get them: `git pull` in your clone, then 
 launcher (see [Installing](Installing#updating)).
 
 ## 2026-11-28
+- **Byte has a new look:** no longer a cat, but a soft marshmallow buddy, polished from the owner's
+  "ta-da!" sketch: a round top flowing into a soft, slightly pear-shaped body, little soft arms,
+  chubby legs, big eyes and no mouth. It shows how it feels with its eyes, cheeks, arms and legs: **Ta-da!**
+  with both arms up when you open your favorites or several at once, strong red cheeks when it's super
+  happy, sparkles all around when it's super excited (a badge), white eyes when something goes wrong,
+  and a frown with its arms down if you keep poking it. Two badges got new names (Neat and tidy, and
+  the secret one), and the cat jokes are gone.
+- **Byte's new voice:** no more meows or purring. Soft, round, toy-like notes instead: a bubbly
+  giggle when you poke it, a curious "ooo?" when you pick it up, a giggle fit for three pokes, and
+  little blips while it talks.
 - **Byte's eyes follow your mouse** while the pointer is over the window.
 - **Resizing with Byte's border on:** with **☰ → Byte can leave the window** on, drag just outside the
   app's left or right side (or a corner) to resize the window. Before, the side edges didn't

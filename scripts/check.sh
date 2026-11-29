@@ -193,9 +193,9 @@ for (x, y), want in (((G - 3, 300), "w"), ((G + 803, 300), "e"), ((G - 1, 5), "n
     assert tl.resize_edge(card, x, y) == want, ((x, y), tl.resize_edge(card, x, y), want)
 assert set(tl.RESIZE_EDGES) == {"w", "e", "nw", "ne", "sw", "se"}
 # The eyes: toward the pointer (screen directions), less right at its face, ahead with no pointer
-gx, gy = tl.cat_gaze((100, 100), S, (100 + S / 2 + 500, 100 + S * 0.54)); assert gx > 0.99 and abs(gy) < 0.01
+gx, gy = tl.cat_gaze((100, 100), S, (100 + S / 2 + 500, 100 + S * 0.5)); assert gx > 0.99 and abs(gy) < 0.01
 gx, gy = tl.cat_gaze((100, 100), S, (100 + S / 2, 0)); assert abs(gx) < 0.01 and gy < -0.99
-gx, gy = tl.cat_gaze((100, 100), S, (100 + S / 2 - 10, 100 + S * 0.54)); assert -0.5 < gx < 0, gx
+gx, gy = tl.cat_gaze((100, 100), S, (100 + S / 2 - 10, 100 + S * 0.5)); assert -0.5 < gx < 0, gx
 assert tl.cat_gaze((100, 100), S, None) == (0.0, 0.0)
 EOF
 
@@ -436,7 +436,7 @@ def act(app):
             with wave.open(str(tl.sound_file(name))) as f:
                 assert f.getnchannels() == 1 and f.getframerate() == 44100
                 frames = f.readframes(f.getnframes())
-                cap = {"purr": 2.2, "babble": 1.6, "meow": 1.1, "chirp": 0.6}.get(name, 0.7)   # the cat talks longer
+                cap = {"cuddle": 1.2, "chatter": 1.1, "giggle": 1.0, "curious": 0.8}.get(name, 0.7)   # Byte talks longer
                 assert f.getnframes() / 44100 < cap, name
             peak = max(abs(x) for x in array.array("h", frames)) / 32767
             assert 0.05 < peak <= tl.SOUND_PEAK + 0.001, (name, peak)
@@ -448,17 +448,24 @@ def act(app):
         import cairo
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 64, 64)
         for kw in ({}, {"blink_l": 1, "blink_r": 1}, {"hop": 1, "blush": True, "mouth": "smile"},
-                   {"paw": 1}, {"mouth": "o", "ear": 1}, {"tail": -1, "look": 1}, {"sleep": True}):
+                   {"paw": 1}, {"mouth": "o", "ear": 1}, {"tail": -1, "look": 1}, {"sleep": True},
+                   {"held": True, "tail": 0.7}, {"eyes": "star", "hop": 1}, {"mouth": "meow", "t": 1.0},
+                   {"eyes": "scared", "mouth": "o"}, {"eyes": "angry"}, {"tada": True, "sparkle": True, "blush": True},
+                   {"facing": -1, "step": 2.0}):
             tl.draw_cat(cairo.Context(surf), 64, tl.cat_pose(**kw))
         w.lookup_action("sounds").change_state(GLib.Variant("b", True))   # turned off further up
         w._pet()                                         # a poke: wobble, meow, and "What can I do?"
         assert w.cat.asking and "What can I do for you?" in w.cat.text, w.cat.text
         choose("A joke")
-        assert not w.cat.asking and w.cat.text in tl.CAT_JOKES and heard("babble"), w.cat.text
-        assert heard("meow"), "no meow"
+        assert not w.cat.asking and w.cat.text in tl.CAT_JOKES and heard("chatter"), w.cat.text
+        assert heard("giggle"), "no giggle"
         w._pet(); w._pet()                               # three pokes in a row: it purrs
-        assert heard("purr") and "rrr" in w.cat.text and not w.cat.asking, w.cat.text
-        for _ in range(7):
+        assert heard("cuddle") and w.cat.text in ("Hehe, that tickles!", "Mmm, that's nice.", "Aww. You're the best.") \
+            and not w.cat.asking, w.cat.text
+        w._pet(); w._pet(); w._pet()                     # still poking soon after: hmph (a frown, arms down)
+        assert w.cat.text.startswith(("Hmph", "Hey!")) and any(a[2] == "angry" for a in w.cat.anims), w.cat.text
+        assert w.cat._pose_now()["eyes"] == "angry", "no frown"
+        for _ in range(4):                               # 10 pokes in all: the secret badge
             w._pet()
         assert "curious" in w._badges() and tl.load_settings()["stats"]["pets"] == 10
         assert f"🏅 {len(w._badges())}/{len(tl.BADGES)} badges" in w.cat.tip_base, w.cat.tip_base
@@ -479,7 +486,9 @@ def act(app):
         size, box, inset = w.cat.size, w.cat.list_box, w.cat.inset
         w.cat.size, w.cat.list_box, w.cat.inset = (lambda: (800, 680)), (lambda: (120, 200, 560, 300)), 0
         floor = 680 - w.cat.SIZE - 6
+        w.lookup_action("sounds").change_state(GLib.Variant("b", True))
         w.cat.pick_up(); assert w.cat.held and w.cat.spot == "held" and not w.cat.target
+        assert heard("curious"), "no ooo? when picked up"
         w.cat.drag_to(10, 250); w.cat.drop()                  # left margin: it sits there
         assert w.cat.spot == "margin" and (w.cat.x, w.cat.y) == (10, 250) and not w.cat.target, w.cat.spot
         w.cat.pick_up(); w.cat.drag_to(-50, 300); w.cat.drop()  # over the edge: it hangs and peeks
@@ -500,7 +509,7 @@ def act(app):
                 w.cat.last_frame -= 0.05; more = w.cat._frame()
             return more
         w.cat.x, w.cat.y, w.cat.target, w.cat.path, w.cat.spot, w.cat.anims = 300, floor, None, [], "floor", []
-        w.cat.look_at((w.cat.x + 600, w.cat.y + 69)); frames()
+        w.cat.look_at((w.cat.x + 600, w.cat.y + 64)); frames()
         p = w.cat._pose_now(); assert p["look"] > 0.9 and abs(p["look_y"]) < 0.1, p
         w.cat.look_at((w.cat.x + 64, w.cat.y - 400)); assert frames() is False, "the frame timer kept going"
         p = w.cat._pose_now(); assert p["look_y"] < -0.9 and abs(p["look"]) < 0.1, p
@@ -508,7 +517,7 @@ def act(app):
         w.cat.held = True; p = w.cat._pose_now(); w.cat.held = False
         assert p["look"] == p["look_y"] == 0.0, ("carried, it kept looking away", p)
         gs = Gtk.Settings.get_default(); gs.set_property("gtk-enable-animations", False)   # no frames: at once
-        w.cat.pointer_at, w.cat.facing = (w.cat.x - 600, w.cat.y + 69), 1
+        w.cat.pointer_at, w.cat.facing = (w.cat.x - 600, w.cat.y + 64), 1
         p = w.cat._pose_now(); gs.set_property("gtk-enable-animations", True)
         assert p["look"] < -0.9, ("with animations off the eyes didn't look", p)
         w.cat.look_at(None); frames(); assert w.cat.gaze == (0.0, 0.0) and not w.cat._turning(), w.cat.gaze
