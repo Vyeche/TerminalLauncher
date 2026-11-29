@@ -7,6 +7,22 @@ launcher (see [Installing](Installing#updating)).
 - Byte's words are easier to read: it doesn't wander off on its own while its speech bubble is
   showing, and when it does walk (over to a row, or out of the pointer's way), the bubble stays still
   until it gets there.
+- Trying the launcher with a throwaway config (`XDG_CONFIG_HOME=…`) now opens a window of its own,
+  even while your real launcher is open. Before, it brought your real window, with your real list,
+  to the front instead.
+- **Move to monitor** fits a narrow window: its first choice is now **Don't move**, and the row's
+  note is shorter (the shortcut it presses is in the tooltip), so the choice no longer shrinks to "Lea…".
+- **A typo in `sessions.json` no longer loses your list.** If a hand edit leaves it unreadable, the
+  launcher keeps it as `sessions.json.broken` and says so in a banner, before the next save writes
+  a new list (the same for `settings.json`). If no copy can be made, nothing is saved over it.
+- **Run a command** copes with commands that end in `;` or `&`, or have a `# comment`: before, the
+  window closed at once (or, with a comment, didn't leave a shell).
+- The folder must be a full path (starting with `/` or `~`); a relative one opened in the wrong
+  place, depending on where the launcher was started.
+- Login and menu entries work from a clone whose folder name has `$`, `%`, quotes or backslashes in it.
+- Smaller fixes: a terminal that can't be started is reported instead of failing silently, an entry
+  of an unknown type opens in Edit, and the recent-sessions picker no longer gets stuck on
+  "Loading…" when a session file disappears.
 
 ## 2026-11-28
 - **Byte has a new look:** no longer a cat, but a soft marshmallow buddy, polished from the owner's

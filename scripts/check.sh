@@ -57,6 +57,20 @@ check "--all --dry-run exits 0" python3 "$APP" --all --dry-run
 out="$(printf '{"open_mode": "kitty", "move_to_monitor": "down"}' > "$CFG/settings.json"; python3 "$APP" --autostart --dry-run 2>&1)"
 grep -q "would press Super+Shift+Alt+Down" <<< "$out" && ok "Move to monitor: a new kitty window is moved (dry-run)" \
   || { bad "Move to monitor didn't press the shortcut"; printf '%s\n' "$out" | sed 's/^/        /'; }
+python3 - "$APP" <<'EOF' && ok "one window per list: another config folder gets an id (and a window) of its own" || bad "app id"
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+from gi.repository import Gio
+tl._XDG_CONFIG = Path.home() / ".config"
+assert tl.app_id() == tl.APP_ID, "the real list raises the open window"
+tl._XDG_CONFIG = Path("/nonexistent/throwaway")
+other = tl.app_id()
+assert other != tl.APP_ID and Gio.Application.id_is_valid(other), other
+tl._XDG_CONFIG = Path("/nonexistent/throwaway/")
+assert tl.app_id() == other, "the same folder, the same window"
+EOF
 python3 - "$APP" <<'EOF' && ok "Move to monitor: a real 5 s deadline, and no press once focus is gone" || bad "Move to monitor timing"
 # The real press_move_shortcut is replaced: nothing here touches /dev/uinput.
 import importlib.util, sys, time
@@ -174,12 +188,12 @@ px, _ = tl.cat_spot("peek", W, H, S, r, side="left", inset=G); assert G - S < px
 px, _ = tl.cat_spot("peek", W, H, S, r, side="right", inset=G); assert W - G - S < px < W - G, px
 assert tl.cat_spot("margin", W, H, S, r, (G + 100, 200, 400, 500), "left", inset=G)[0] == G + (100 - S) / 2
 assert tl.cat_spot("margin", W, H, S, r, (100, 200, 560, 500), "left", inset=G) is None, "the border isn't margin"
-# What takes clicks with the border: the card, the cat (whole pixels, covering it) and the bubble only when given
+# What takes clicks with the border: the card, Byte (whole pixels, covering it) and the bubble only when given
 rs = tl.click_rects((G, 0, 800, 680), (0, 0), (0, 0), (8.6, 578.2), S, None)
 assert rs == [(G, 0, 800, 680), (8, 578, S + 1, S + 1)], rs
 rs = tl.click_rects((G, 0, 800, 680), (0, 0), (5, 7), (900, 578), S, (700, 600, 200, 60))
 assert rs == [(G + 5, 7, 800, 680), (905, 585, S, S), (705, 607, 200, 60)], rs
-assert len(tl.click_rects((G, 0, 800, 680), (0, 0), (0, 0), None, S, None)) == 1, "a hidden cat takes no clicks"
+assert len(tl.click_rects((G, 0, 800, 680), (0, 0), (0, 0), None, S, None)) == 1, "a hidden Byte takes no clicks"
 # ... plus resize grips beside the card, and GTK's ring (here 12 px) above and below it
 rs = tl.click_rects((G, 0, 800, 680), (0, 0), (12, 12), None, S, None, 8)
 assert rs == [(G + 12, 12, 800, 680), (G + 4, 12, 8, 680), (G + 812, 12, 8, 680), (G + 4, 0, 816, 12),
@@ -218,6 +232,78 @@ EOF
 if command -v desktop-file-validate >/dev/null; then
   check "desktop-file-validate the login entry" desktop-file-validate "$XDG_CONFIG_HOME/autostart/net.vyechi.TerminalLauncher.desktop"
 else skip "desktop-file-validate (not installed)"; fi
+
+echo "Odd input (hand-edited files, odd folder names, odd commands)"
+python3 - "$APP" <<'EOF' && ok "a broken sessions.json or settings.json is kept as .broken before anything is saved over it" || bad "broken files"
+import importlib.util, sys, tempfile
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+import io; sys.stderr = io.StringIO()   # the warnings it prints are expected here
+d = Path(tempfile.mkdtemp())
+tl.CONFIG, tl.SETTINGS, tl.AUTOSTART = d / "sessions.json", d / "settings.json", d / "autostart.desktop"
+bad = '[{"name": "a", "folder": "/tmp", "autostart": true},]'
+tl.CONFIG.write_text(bad)
+assert tl.load_sessions() == [] and "sessions.json" in tl.LOAD_PROBLEMS, tl.LOAD_PROBLEMS
+tl.save_sessions([{"name": "new", "folder": "/tmp"}])
+assert (d / "sessions.json.broken").read_text() == bad, "the hand-edited list is gone"
+tl.SETTINGS.write_text('{"open_mode": "kitty",}')
+assert tl.load_settings() == {} and "settings.json" in tl.LOAD_PROBLEMS
+tl.save_setting("tips", False)
+assert (d / "settings.json.broken").read_text() == '{"open_mode": "kitty",}'
+# no copy possible (here: it's a folder, so it can't be read or copied): nothing is saved over it
+tl.LOAD_PROBLEMS.clear(); tl.CONFIG = d / "list-dir"; tl.CONFIG.mkdir()
+assert tl.load_sessions() == [] and "sessions.json" not in tl.NO_SAVE and "list-dir" in tl.NO_SAVE, tl.NO_SAVE
+tl.save_sessions([{"name": "new", "folder": "/tmp"}])
+assert tl.CONFIG.is_dir(), "saved over a file it couldn't keep a copy of"
+EOF
+python3 - "$APP" <<'EOF' && ok "a command ending in ; or &, or with a # comment, still runs and leaves a shell" || bad "odd commands"
+import importlib.util, subprocess, sys
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+tl.shell = lambda: "true"   # the shell it leaves you in, here one that quits at once
+for cmd in ("echo hi;", "echo hi &", "echo hi # say hi", "echo 'x \"y\"' && echo hi"):
+    out = subprocess.run(["bash", "-c", tl._inner({"kind": "command", "command": cmd})],
+                         capture_output=True, text=True, timeout=10)
+    assert "hi" in out.stdout and "[Command finished" in out.stdout, (cmd, out.stdout, out.stderr)
+EOF
+python3 - "$APP" <<'EOF' && ok "relative folders aren't opened; an unstartable terminal is an error, not a crash" || bad "folders and spawn errors"
+import importlib.util, os, sys, tempfile
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+d = tempfile.mkdtemp(); os.chdir(d); os.mkdir("rel")
+assert os.path.isdir("rel") and not tl.folder_ok("rel") and tl.folder_ok(d) and tl.folder_ok("~")
+assert tl.launch({"folder": "rel", "kind": "terminal"}).startswith("Folder not found")
+err = tl._spawn(["/nonexistent/terminal"], d)
+assert err and err.startswith("Couldn't start terminal"), err
+EOF
+python3 - "$APP" <<'EOF' && ok "the login entry's Exec works from a folder with spaces, \$, %, quotes or backslashes" || bad "Exec escaping"
+import importlib.util, os, subprocess, sys, tempfile, shutil
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+from gi.repository import GLib
+f = os.path.join(tempfile.mkdtemp(), "t.desktop")
+for path in ["/a b/tl.py", "/100%/tl.py", "/$HOME/tl.py", '/a"b`c\\d/tl.py']:
+    open(f, "w").write(f"[Desktop Entry]\nType=Application\nName=T\nExec=python3 {tl.desktop_quote(path)} --autostart\n"
+                       f"Icon={tl.desktop_string(path)}\n")
+    if shutil.which("desktop-file-validate"):
+        r = subprocess.run(["desktop-file-validate", f], capture_output=True, text=True)
+        assert r.returncode == 0 and not r.stdout.strip(), (path, r.stdout)
+    kf = GLib.KeyFile(); kf.load_from_file(f, 0)    # the string escape, then the quoting rules
+    argv = GLib.shell_parse_argv(kf.get_string("Desktop Entry", "Exec").replace("%%", "%"))[1]
+    assert argv[1] == path and kf.get_string("Desktop Entry", "Icon") == path, (path, argv)
+EOF
+python3 - "$APP" <<'EOF' && ok "recent sessions skip a vanished file and odd lines" || bad "recent sessions"
+import importlib.util, os, sys, tempfile
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+d = Path(tempfile.mkdtemp()); (d / "proj").mkdir(); tl.PROJECTS = d
+os.symlink(d / "gone.jsonl", d / "proj" / "dangling.jsonl")
+(d / "proj" / "odd.jsonl").write_text('[1, 2]\n{"cwd": "/tmp", "type": "user", "message": null}\n"x"\n')
+r = tl.recent_sessions()
+assert [x["session"] for x in r] == ["odd"] and r[0]["folder"] == "/tmp", r
+EOF
 
 echo "macOS (tried here by switching the app into Mac mode; nothing runs osascript or launchd)"
 python3 - "$APP" <<'EOF' && ok "Terminal.app, iTerm2 tabs, a LaunchAgent, zsh, no Move to monitor" || bad "macOS paths"
@@ -392,7 +478,7 @@ def act(app):
         for _ in range(3):
             w._launch(last)
         assert w.sessions[last].get("opens") == 3, w.sessions[last]
-        def choose(label):                               # press one of the cat's buttons
+        def choose(label):                               # press one of Byte's buttons
             b = w.cat.choices.get_first_child()
             while b and b.get_label() != label:
                 b = b.get_next_sibling()
@@ -441,7 +527,7 @@ def act(app):
             peak = max(abs(x) for x in array.array("h", frames)) / 32767
             assert 0.05 < peak <= tl.SOUND_PEAK + 0.001, (name, peak)
 
-        # Byte the cat: lines, drawing, petting, hiding
+        # Byte: lines, drawing, petting, hiding
         assert tl.cat_line("greeting", DT(2026, 11, 25, 9)) == "Good morning! It's Wednesday, November 25."
         assert tl.cat_line("word", DT(2026, 11, 25)) == tl.cat_line("word", DT(2026, 11, 25, 23)), "word changed within a day"
         assert tl.cat_line("joke", DT(2026, 11, 25)) != tl.cat_line("joke", DT(2026, 11, 26))
@@ -454,12 +540,12 @@ def act(app):
                    {"facing": -1, "step": 2.0}):
             tl.draw_cat(cairo.Context(surf), 64, tl.cat_pose(**kw))
         w.lookup_action("sounds").change_state(GLib.Variant("b", True))   # turned off further up
-        w._pet()                                         # a poke: wobble, meow, and "What can I do?"
+        w._pet()                                         # a poke: wobble, giggle, and "What can I do?"
         assert w.cat.asking and "What can I do for you?" in w.cat.text, w.cat.text
         choose("A joke")
         assert not w.cat.asking and w.cat.text in tl.CAT_JOKES and heard("chatter"), w.cat.text
         assert heard("giggle"), "no giggle"
-        w._pet(); w._pet()                               # three pokes in a row: it purrs
+        w._pet(); w._pet()                               # three pokes in a row: a giggle fit
         assert heard("cuddle") and w.cat.text in ("Hehe, that tickles!", "Mmm, that's nice.", "Aww. You're the best.") \
             and not w.cat.asking, w.cat.text
         w._pet(); w._pet(); w._pet()                     # still poking soon after: hmph (a frown, arms down)
@@ -584,7 +670,7 @@ def act(app):
         w.cat.stop()
         w.cat.stop()
         w.cat.start(); assert w.cat.timers, "the cat's timer didn't start"
-        # The see-through border: off by default, on with its switch, off again when the cat hides
+        # The see-through border: off by default, on with its switch, off again when Byte hides
         g = tl.Cat.SIZE + 16
         assert w._gutter == 0 == w.cat.inset and not w.has_css_class("tl-outside"), "the border is on by default"
         w.lookup_action("outside").change_state(GLib.Variant("b", True))
@@ -622,8 +708,8 @@ def act(app):
         del w.card.compute_bounds
         w.lookup_action("cat").change_state(GLib.Variant("b", False))
         assert not w.cat.get_visible() and not w.cat.timers, "hiding the cat left it running"
-        assert w._gutter == 0, "no cat, no border"
-        w._tip("drag-star", "x"); w._set_star(w.sessions[-1])   # with the cat hidden: toasts, no errors
+        assert w._gutter == 0, "no Byte, no border"
+        w._tip("drag-star", "x"); w._set_star(w.sessions[-1])   # with Byte hidden: toasts, no errors
         assert tl.load_settings()["cat"] is False
         assert "window.tl-outside > *" not in tl.APP_CSS, "that also clears tooltips (they hang off the window): white text"
         w._show_badges()
@@ -656,6 +742,32 @@ def act(app):
 
         EditDialog = tl.EditDialog(w, None, lambda e: None)
         EditDialog.destroy()
+        odd = tl.EditDialog(w, {"name": "x", "folder": "some/dir", "kind": "aider"}, lambda e: None)
+        assert odd.kind.get_selected() == 0, "an unknown kind opens as the first one"
+        assert not odd.save_btn.get_sensitive(), "a relative folder can't be saved"
+        odd.destroy()
+
+        # A hand-edited sessions.json that isn't JSON: a banner, kept as .broken, no offer
+        import contextlib, io, tempfile, time
+        from pathlib import Path
+        real_config, notes, offers = tl.CONFIG, [], []
+        tl.CONFIG = Path(tempfile.mkdtemp()) / "sessions.json"
+        tl.CONFIG.write_text('[{"name": "a", "folder": "/tmp"},]')
+        offer = tl.Window._offer
+        tl.Window._offer = lambda self, *a, **k: offers.append(a)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                w2 = tl.Window(app)
+            end = time.monotonic() + 1.8               # the get-started offer would come after 1.5 s
+            while time.monotonic() < end:
+                GLib.MainContext.default().iteration(False)
+            title = w2.banner.get_title()               # plain text: no "&apos;" showing
+            assert w2.banner.get_revealed() and "sessions.json.broken" in title and "&" not in title, title
+            assert not offers and not tl.LOAD_PROBLEMS, (offers, tl.LOAD_PROBLEMS)
+            assert tl.CONFIG.with_name("sessions.json.broken").exists()
+            w2.destroy()
+        finally:
+            tl.CONFIG, tl.Window._offer = real_config, offer
         result["ok"] = True
     except Exception as e:
         import traceback; traceback.print_exc(); result["ok"] = False
@@ -666,7 +778,7 @@ sys.exit(0 if result.get("ok") else 1)
 EOF
   then ok "window: drag and Move up/down keep ticks; favorites (☆, drag in/out, Edit keeps it);"
        ok "        opens counted; tips once; sounds valid, quiet and off when Sounds is off; CSS loads;"
-       ok "        Byte the cat: lines, drawing, badges once (pinned clock), petting, hiding stops it"
+       ok "        Byte: lines, drawing, badges once (pinned clock), petting, hiding stops it"
   else bad "window test:"; sed 's/^/        /' "$T/ui.log" | tail -20; fi
 fi
 

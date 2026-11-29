@@ -8,7 +8,8 @@ log in**.
 
 <p align="center"><img src="assets/terminal-launcher.svg" width="96" alt="Terminal Launcher icon"></p>
 
-<p align="center"><a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/Vyeche/TerminalLauncher?labelColor=171717&color=FF570A&label=CodeRabbit+Reviews" alt="CodeRabbit pull request reviews"></a></p>
+<p align="center"><a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/Vyeche/TerminalLauncher?labelColor=171717&color=FF570A&label=CodeRabbit+Reviews" alt="CodeRabbit pull request reviews"></a>
+<a href="SECURITY.md#how-the-code-is-checked"><img src="docs/badges/security-scan.svg" alt="security scan: gitleaks · semgrep · trivy"></a></p>
 
 ![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte, a soft marshmallow buddy, stands in the right margin with a speech bubble saying good morning](docs/images/window.png)
 

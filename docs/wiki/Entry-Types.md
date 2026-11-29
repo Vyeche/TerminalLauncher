@@ -32,10 +32,11 @@ for the shell, so it's passed exactly as typed.
 
 For *Run a command*:
 ```bash
-npm run dev; echo; echo '[Command finished. This is a normal shell now.]'; exec bash
+eval 'npm run dev'; echo; echo '[Command finished. This is a normal shell now.]'; exec bash
 ```
 Your command is run as shell code, so pipes, `&&` and environment variables work
-(`PORT=3001 npm run dev`).
+(`PORT=3001 npm run dev`). `eval` keeps it apart from what follows, so a command that ends in `;` or
+`&`, or has a `# comment`, still leaves you a shell.
 
 For *Terminal only* it's just `exec bash`.
 

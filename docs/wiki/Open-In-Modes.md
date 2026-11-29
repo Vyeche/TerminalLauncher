@@ -76,7 +76,7 @@ remote desktop). **Move to monitor**, under **Open in**, fixes that:
 
 | Choice | What happens |
 | --- | --- |
-| Leave where the desktop puts them | nothing (the default) |
+| Don't move | nothing: the desktop places them (the default) |
 | Monitor below / above / to the left / to the right | the window is moved one monitor that way |
 
 It moves:

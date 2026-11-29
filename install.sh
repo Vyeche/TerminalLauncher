@@ -73,13 +73,23 @@ if [ "${1:-install}" = remove ]; then
 fi
 chmod +x "$HERE/terminal-launcher.py"
 mkdir -p "$APPS"
+# The script's path as one Exec argument and the icon's path, escaped, so a folder with $, %, " or \
+# in its name works
+{ read -r EXEC_ARG; read -r ICON; } < <(python3 - "$HERE/terminal-launcher.py" "$HERE/assets/terminal-launcher.svg" << 'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+print(tl.desktop_quote(sys.argv[1]))
+print(tl.desktop_string(sys.argv[2]))
+PY
+)
 cat > "$DESK" << DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Terminal Launcher
 Comment=Open your saved terminals and coding agents (Claude Code, omp, opencode)
-Exec=python3 "$HERE/terminal-launcher.py"
-Icon=$HERE/assets/terminal-launcher.svg
+Exec=python3 $EXEC_ARG
+Icon=$ICON
 Terminal=false
 Categories=Development;Utility;
 StartupWMClass=net.vyechi.TerminalLauncher
