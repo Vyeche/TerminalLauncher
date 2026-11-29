@@ -106,12 +106,14 @@ you company:
   it and it makes room; while you drag a row it lets the drop through.
 - It can **step outside the window**: turn on **☰ → Byte can leave the window** and the launcher gets
   a see-through border on each side, where Byte sits beside the app now and then (instead of walking
-  off the edge). Clicks on the empty border go to whatever is behind it. It's off by default because
-  the desktop draws its focus outline around the whole window, border included.
+  off the edge). Clicks on the empty border go to whatever is behind it. To resize the window then,
+  drag just outside the app's left or right side. It's off by default because the desktop draws its
+  focus outline around the whole window, border included.
 - It has a face that shows how it feels: big shiny eyes that turn into happy ^ ^, go wide when it's
   surprised, get sleepy at bedtime, become hearts when you pet it and sparkle when you earn a badge;
   rosy cheeks; ears that perk up and droop; a curly tail that wags; and it squashes and stretches when
-  it hops. It **blinks, winks** and looks around, and **naps** late at night.
+  it hops. It **blinks, winks** and looks around, its **eyes follow your mouse**, and it **naps**
+  late at night.
 - What it says shows in a **speech bubble** next to it that pops up, types itself out and fades
   after a few seconds. On the floor, the bubble sits beside it, so it never covers your list.
 - It **says something** now and then: good morning with today's date, a **word of the day** (a

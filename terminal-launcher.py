@@ -793,11 +793,12 @@ def cat_pose(**kw):
     """The cat's pose.
     eyes: open, happy (^ ^), wide, sleepy, closed, love (hearts), star (sparkles); blink_l/blink_r 0..1
     close one eye (a blink, a wink). mouth: w (ω), smile, o, meow. ears: -1 droop .. 1 perk (ear: a
-    twitch). tail, look: -1..1. hop, paw: 0..1. blush: 0..1. squash: -1 stretch .. 1 squash. tilt: a
+    twitch). tail: -1..1. look, look_y: where the eyes look, -1..1 on screen (left/up .. right/down,
+    whichever way it faces). hop, paw: 0..1. blush: 0..1. squash: -1 stretch .. 1 squash. tilt: a
     wobble in radians. step: the walking phase (None when not walking). facing: 1 right, -1 left.
     sleep: asleep (closed eyes, drooping ears, z z z)."""
     p = {"eyes": "open", "blink_l": 0.0, "blink_r": 0.0, "mouth": "w", "ears": 0.0, "ear": 0.0, "tail": 0.0,
-         "hop": 0.0, "paw": 0.0, "look": 0.0, "blush": 0.35, "squash": 0.0, "tilt": 0.0, "step": None,
+         "hop": 0.0, "paw": 0.0, "look": 0.0, "look_y": 0.0, "blush": 0.35, "squash": 0.0, "tilt": 0.0, "step": None,
          "facing": 1, "sleep": False}
     p.update(kw)
     return p
@@ -870,7 +871,8 @@ def draw_cat(cr, size, p):
         cr.move_to(x, 19.5); cr.line_to(x, 25); cr.stroke()
     for x in (31, 69):                                                   # rosy cheeks
         ellipse(x, 51, 5.2, 3.0); cr.set_source_rgba(*CAT_PINK, 0.25 + 0.5 * blush); cr.fill()
-    look = (p["look"] if step is None else 0.6) * 2.5
+    look = (p["look"] * p.get("facing", 1) if step is None else 0.6) * 4.4   # walking: ahead
+    cr.save(); cr.translate(0, p.get("look_y", 0.0) * 3.4 if step is None else 0.0)
     for x, blink in ((38, p["blink_l"]), (62, p["blink_r"])):         # the eyes
         kind = "closed" if p["sleep"] else ("happy" if blink >= 0.5 and p["eyes"] == "open" and blink < 0.85
                                             else "closed" if blink >= 0.5 else p["eyes"])
@@ -900,6 +902,7 @@ def draw_cat(cr, size, p):
         elif kind == "star":
             ellipse(ex, 43, 6.6, 8.2); cr.set_source_rgb(*CAT_EYE); cr.fill()
             _sparkle(cr, ex, 43, 5.4); cr.set_source_rgb(*CAT_GOLD); cr.fill()
+    cr.restore()
     if p["paw"] > 0:                                  # the waving paw, in front of the cheek
         a = p["paw"]
         cr.save(); cr.translate(76 + 4 * a, 80 - 22 * a); cr.rotate(-0.5 * a)
@@ -963,6 +966,19 @@ def cat_step(pos, target, dt, speed=CAT_SPEED):
         return target[0], target[1], True
     k = speed * dt / dist
     return pos[0] + dx * k, pos[1] + dy * k, False
+
+
+def cat_gaze(cat_at, size, pointer):
+    """Where Byte's eyes look, as (x, y) each -1..1 on screen, for the pointer at `pointer` on the stage
+    (None: straight ahead): toward it, and less when it's right at its face."""
+    if pointer is None:
+        return (0.0, 0.0)
+    dx, dy = pointer[0] - (cat_at[0] + size * 0.5), pointer[1] - (cat_at[1] + size * 0.54)   # from its eyes
+    d = math.hypot(dx, dy)
+    if d < 1:
+        return (0.0, 0.0)
+    k = min(1.0, d / (size * 0.6)) / d
+    return (dx * k, dy * k)
 
 
 def cat_route(pos, target, floor):
@@ -1365,13 +1381,20 @@ class EditDialog(Adw.Window):
         self.close()
 
 
-def click_rects(card, stage_at, surface_at, cat, size, bubble):
+def click_rects(card, stage_at, surface_at, cat, size, bubble, grip=0):
     """The parts of the window that take clicks while it has the see-through border, as whole-pixel
     (x, y, w, h) on the window's surface: the app's card (window coordinates), the cat at `cat` and
     its bubble box `bubble` (both on the stage, which starts at `stage_at`; None = leave it out).
-    surface_at = where the window starts on its surface (GTK's shadow, if any)."""
+    surface_at = where the window starts on its surface (GTK's ring for shadows and resizing, if any).
+    grip: a strip that wide on each side of the card to resize the window by (`resize_edge`), and the
+    ring above and below the card, where GTK resizes it."""
     sx, sy = surface_at
     out = [(card[0] + sx, card[1] + sy, card[2], card[3])]
+    if grip:
+        out += [(card[0] + sx - grip, card[1] + sy, grip, card[3]), (card[0] + sx + card[2], card[1] + sy, grip, card[3])]
+        if sy > 0:
+            out += [(card[0] + sx - grip, card[1], card[2] + 2 * grip, sy),
+                    (card[0] + sx - grip, card[1] + sy + card[3], card[2] + 2 * grip, sy)]
     ox, oy = stage_at[0] + sx, stage_at[1] + sy
     if cat:
         out.append((cat[0] + ox, cat[1] + oy, size, size))
@@ -1379,6 +1402,25 @@ def click_rects(card, stage_at, surface_at, cat, size, bubble):
         out.append((bubble[0] + ox, bubble[1] + oy, bubble[2], bubble[3]))
     return [(math.floor(x), math.floor(y), math.ceil(w + x - math.floor(x)), math.ceil(h + y - math.floor(y)))
             for x, y, w, h in out]
+
+
+RESIZE_GRIP = 8   # px beside the app's card that resize the window while it has the see-through border
+RESIZE_EDGES = {"w": Gdk.SurfaceEdge.WEST, "e": Gdk.SurfaceEdge.EAST, "nw": Gdk.SurfaceEdge.NORTH_WEST,
+                "ne": Gdk.SurfaceEdge.NORTH_EAST, "sw": Gdk.SurfaceEdge.SOUTH_WEST, "se": Gdk.SurfaceEdge.SOUTH_EAST}
+
+
+def resize_edge(card, x, y, grip=RESIZE_GRIP):
+    """Which way a press at (x, y) on the window resizes it while the app sits on a card inside the
+    see-through border: "w"/"e" on the grip strip beside the card's sides, "nw"/"sw"/"ne"/"se" near its
+    corners, None anywhere else. (The desktop's own edges are out at the invisible border.)"""
+    cx, cy, cw, ch = card
+    if not cy <= y < cy + ch:
+        return None
+    side = "w" if cx - grip <= x < cx else "e" if cx + cw <= x < cx + cw + grip else None
+    if side is None:
+        return None
+    corner = 2 * grip + 8
+    return ("n" + side) if y < cy + corner else ("s" + side) if y >= cy + ch - corner else side
 
 
 def app_css():
@@ -1445,6 +1487,13 @@ class Cat:
         self.scoot_timer = 0
         self.pointer_x = None      # where the pointer rests on the cat, in window x
         self.area.set_cursor(Gdk.Cursor.new_from_name("pointer"))
+        self.pointer_at = None     # where the pointer is on the stage while it's over the window
+        self.gaze = (0.0, 0.0)     # where the eyes look now (cat_gaze); they turn toward gaze_target()
+        follow = Gtk.EventControllerMotion(propagation_phase=Gtk.PropagationPhase.CAPTURE)   # its eyes
+        follow.connect("enter", lambda _c, x, y: self.look_at((x, y)))                      # follow the
+        follow.connect("motion", lambda _c, x, y: self.look_at((x, y)))                     # pointer
+        follow.connect("leave", lambda *_: self.look_at(None))
+        overlay.add_controller(follow)
         self.label = Gtk.Label(wrap=True, max_width_chars=34, lines=4, ellipsize=3, xalign=0, hexpand=True)
         self.text = ""             # the whole line (the label may still be typing it out)
         self.typing = 0
@@ -1664,6 +1713,29 @@ class Cat:
             GLib.source_remove(self.scoot_timer)
             self.scoot_timer = 0
 
+    def look_at(self, pointer):
+        """The pointer moved to `pointer` on the stage (None: it left the window): the eyes turn to it."""
+        self.pointer_at = pointer
+        if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
+            gaze = self.gaze_target()
+            if gaze != self.gaze:
+                self.gaze = gaze
+                self.area.queue_draw()
+        elif self._turning():
+            self._ensure_frames()
+
+    def gaze_target(self):
+        """Where the eyes want to look: at the pointer, else inward while peeking, else ahead."""
+        if self.pointer_at is not None:
+            return cat_gaze((self.x, self.y), self.SIZE, self.pointer_at)
+        if self.spot == "peek" and not self.target:
+            return (0.8 if self.x < self.size()[0] / 2 else -0.8, 0.0)
+        return (0.0, 0.0)
+
+    def _turning(self):
+        t = self.gaze_target()
+        return abs(t[0] - self.gaze[0]) + abs(t[1] - self.gaze[1]) > 0.02
+
     def _note_pointer(self, x):
         self.pointer_x = self.x + x
 
@@ -1806,8 +1878,16 @@ class Cat:
                 if not self.target:
                     self.speed = CAT_SPEED
             self._relayout()
+        if self._turning():                            # the eyes turn smoothly, then the timer can stop
+            t, k = self.gaze_target(), min(1.0, dt * 12)
+            self.gaze = (self.gaze[0] + (t[0] - self.gaze[0]) * k, self.gaze[1] + (t[1] - self.gaze[1]) * k)
+            turning = self._turning()
+            if not turning:
+                self.gaze = t
+        else:
+            turning = False
         self.area.queue_draw()
-        if self.anims or self.target or self.held:
+        if self.anims or self.target or self.held or turning:
             return True
         self.timers = [t for t in self.timers if t[0] != "frame"]
         return False
@@ -1815,6 +1895,7 @@ class Cat:
     def _pose_now(self):
         p = dict(self.pose)
         p["facing"] = self.facing
+        p["look"], p["look_y"] = self.gaze             # toward the pointer (walking looks ahead instead)
         p["sleep"] = self.asleep() and not self.anims and not self.target
         if not p["sleep"] and self.now().hour == 22:   # the hour before its nap: heavy eyelids
             p["eyes"] = "sleepy"
@@ -1825,10 +1906,9 @@ class Cat:
             p.update(eyes="wide", mouth="o", ears=1.0, squash=-0.35, blush=0.8,
                      tail=math.sin(time.monotonic() * 7) * 0.9)
             return p
-        if self.spot == "peek" and not self.target:   # peeking in from the edge looks inward
-            w, _h = self.size()
+        if self.spot == "peek" and not self.target:   # peeking in from the edge faces inward (and looks
+            w, _h = self.size()                        # that way too, unless the pointer is about)
             p["facing"] = 1 if self.x < w / 2 else -1
-            p["look"] = 0.8 if self.x < w / 2 else -0.8
         now = time.monotonic()
         for start, length, kind in self.anims:
             f = min(1.0, (now - start) / length)
@@ -1974,6 +2054,7 @@ class Window(Adw.ApplicationWindow):
         # draws its focus outline around the whole window, see-through border included
         self._gutter = 0             # the see-through border Byte can step out into (0 = none)
         self._region_set = False     # we gave the window its own input region
+        self._grip_cursor = None     # the resize cursor shown over a grip beside the card
         self._region_rects = None    # ... made of these
         self._watch_prev = None      # the last kitty snapshot (None until kitty answers)
         self._watch_busy = False     # a `kitty @ ls` is running in the worker thread
@@ -2119,6 +2200,15 @@ class Window(Adw.ApplicationWindow):
         for prop in ("maximized", "fullscreened"):        # full screen or maximized: no border then
             self.connect(f"notify::{prop}", lambda *_: self._apply_outside())
         self.connect("notify::is-active", lambda *_: self._update_input_region(force=True))
+        # With the border on, the desktop's resize edges are out at the invisible border: a thin grip
+        # beside the card resizes the window instead (GTK's own ring still works above and below it).
+        grip = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY, propagation_phase=Gtk.PropagationPhase.CAPTURE)
+        grip.connect("pressed", self._grip_pressed)
+        self.add_controller(grip)
+        grip_hover = Gtk.EventControllerMotion()
+        grip_hover.connect("motion", lambda _c, x, y: self._grip_show(self._grip_edge(x, y)))
+        grip_hover.connect("leave", lambda *_: self._grip_show(None))
+        self.add_controller(grip_hover)
 
         keys = Gtk.ShortcutController(scope=Gtk.ShortcutScope.GLOBAL)
         for trig, cb in (("<Control>n", lambda *_: self._edit(None) or True),
@@ -2167,8 +2257,48 @@ class Window(Adw.ApplicationWindow):
         self.card.set_margin_end(g)
         (self.add_css_class if g else self.remove_css_class)("tl-outside")
         self.cat.inset = g
+        self._grip_show(None)
         self.cat.settle()                             # a spot for the old edges: back to the floor
         self._update_input_region()
+
+    def _grip_edge(self, x, y):
+        """Which way a press at (x, y) on the window would resize it (`resize_edge`), or None: no
+        border, not on a grip, or Byte, its bubble or a toast is there (the press is theirs)."""
+        if not self._gutter:
+            return None
+        ok, b = self.card.compute_bounds(self)
+        edge = resize_edge((b.get_x(), b.get_y(), b.get_width(), b.get_height()), x, y) if ok else None
+        if edge is None:
+            return None
+        w = self.pick(x, y, Gtk.PickFlags.DEFAULT)
+        while w is not None and w is not self:
+            if w is self.cat.area or w is self.cat.bubble or (w.get_parent() is self.toasts and w is not self.stage):
+                return None
+            w = w.get_parent()
+        return edge
+
+    def _grip_show(self, edge):
+        name = f"{edge}-resize" if edge else None
+        if name != self._grip_cursor:
+            self._grip_cursor = name
+            self.set_cursor_from_name(name)
+
+    def _grip_pressed(self, gesture, _n, x, y):
+        edge = self._grip_edge(x, y)
+        if edge is None:
+            return
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+        event = gesture.get_current_event()
+        sx, sy = self.get_surface_transform()
+        self._begin_resize(edge, gesture.get_device(), gesture.get_current_button(), x + sx, y + sy,
+                           event.get_time() if event else Gdk.CURRENT_TIME)
+        gesture.reset()
+
+    def _begin_resize(self, edge, device, button, x, y, time_):
+        """Hand the resize to the desktop (x, y on the window's surface)."""
+        surface = self.get_surface()
+        if surface is not None and device is not None:
+            surface.begin_resize(RESIZE_EDGES[edge], device, button, x, y, time_)
 
     def _add_toast(self, toast):
         """Show a toast. With the border on, toasts are as wide as the whole window, so they take
@@ -2214,7 +2344,7 @@ class Window(Adw.ApplicationWindow):
         rects = click_rects((card.get_x(), card.get_y(), card.get_width(), card.get_height()),
                             (stage.get_x(), stage.get_y()), self.get_surface_transform(),
                             (self.cat.x, self.cat.y) if self.cat_on else None, Cat.SIZE,
-                            self.cat.bubble_box if self.cat_on and self.cat.asking else None)
+                            self.cat.bubble_box if self.cat_on and self.cat.asking else None, RESIZE_GRIP)
         sx, sy = self.get_surface_transform()
         rects += [(math.floor(x + sx), math.floor(y + sy), math.ceil(w), math.ceil(h)) for x, y, w, h in self._toast_boxes()]
         if rects == self._region_rects and not force:

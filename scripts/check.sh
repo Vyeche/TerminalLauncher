@@ -180,6 +180,23 @@ assert rs == [(G, 0, 800, 680), (8, 578, S + 1, S + 1)], rs
 rs = tl.click_rects((G, 0, 800, 680), (0, 0), (5, 7), (900, 578), S, (700, 600, 200, 60))
 assert rs == [(G + 5, 7, 800, 680), (905, 585, S, S), (705, 607, 200, 60)], rs
 assert len(tl.click_rects((G, 0, 800, 680), (0, 0), (0, 0), None, S, None)) == 1, "a hidden cat takes no clicks"
+# ... plus resize grips beside the card, and GTK's ring (here 12 px) above and below it
+rs = tl.click_rects((G, 0, 800, 680), (0, 0), (12, 12), None, S, None, 8)
+assert rs == [(G + 12, 12, 800, 680), (G + 4, 12, 8, 680), (G + 812, 12, 8, 680), (G + 4, 0, 816, 12),
+              (G + 4, 692, 816, 12)], rs
+assert len(tl.click_rects((G, 0, 800, 680), (0, 0), (0, 0), None, S, None, 8)) == 3, "no ring, no bands"
+# Which way the grips resize: the sides, the corners, and nothing on the card or out in the border
+card = (G, 0, 800, 680)
+for (x, y), want in (((G - 3, 300), "w"), ((G + 803, 300), "e"), ((G - 1, 5), "nw"), ((G + 800, 675), "se"),
+                     ((G - 8, 679), "sw"), ((G + 807, 0), "ne"), ((G + 5, 300), None), ((G - 9, 300), None),
+                     ((G + 808, 300), None), ((G - 3, 680), None), ((10, 300), None)):
+    assert tl.resize_edge(card, x, y) == want, ((x, y), tl.resize_edge(card, x, y), want)
+assert set(tl.RESIZE_EDGES) == {"w", "e", "nw", "ne", "sw", "se"}
+# The eyes: toward the pointer (screen directions), less right at its face, ahead with no pointer
+gx, gy = tl.cat_gaze((100, 100), S, (100 + S / 2 + 500, 100 + S * 0.54)); assert gx > 0.99 and abs(gy) < 0.01
+gx, gy = tl.cat_gaze((100, 100), S, (100 + S / 2, 0)); assert abs(gx) < 0.01 and gy < -0.99
+gx, gy = tl.cat_gaze((100, 100), S, (100 + S / 2 - 10, 100 + S * 0.54)); assert -0.5 < gx < 0, gx
+assert tl.cat_gaze((100, 100), S, None) == (0.0, 0.0)
 EOF
 
 echo "Login entry (save_sessions keeps the autostart file in step)"
@@ -476,9 +493,30 @@ def act(app):
             w.cat.pointer_x = px; w.cat._scoot()
             tx = w.cat.target[0] if w.cat.target else w.cat.x
             assert not (tx <= px <= tx + w.cat.SIZE), ("still under the pointer", px, tx)
+        # The eyes follow the pointer, turn smoothly, look inward again when it leaves, and then the
+        # frame timer stops (a pointer resting on the window doesn't keep it busy)
+        def frames(n=40):
+            for _ in range(n):
+                w.cat.last_frame -= 0.05; more = w.cat._frame()
+            return more
+        w.cat.x, w.cat.y, w.cat.target, w.cat.path, w.cat.spot, w.cat.anims = 300, floor, None, [], "floor", []
+        w.cat.look_at((w.cat.x + 600, w.cat.y + 69)); frames()
+        p = w.cat._pose_now(); assert p["look"] > 0.9 and abs(p["look_y"]) < 0.1, p
+        w.cat.look_at((w.cat.x + 64, w.cat.y - 400)); assert frames() is False, "the frame timer kept going"
+        p = w.cat._pose_now(); assert p["look_y"] < -0.9 and abs(p["look"]) < 0.1, p
+        w.cat.facing = -1; assert w.cat._pose_now()["look_y"] < -0.9, "facing left lost the gaze"
+        w.cat.look_at(None); frames(); assert w.cat.gaze == (0.0, 0.0) and not w.cat._turning(), w.cat.gaze
+        w.cat.spot, w.cat.x = "peek", 800 - 40; frames()   # peeking at the right edge: faces and looks inward
+        p = w.cat._pose_now(); assert p["facing"] == -1 and p["look"] < -0.7, p
+        w.cat.look_at((10, floor)); frames(); assert w.cat._pose_now()["look"] < -0.9, "peeking ignored the pointer"
+        w.cat.anims = [(time.monotonic(), 1.0, "look")]; w.cat.anims[0] = (time.monotonic() - 0.25, 1.0, "look")
+        assert w.cat._pose_now()["look"] > 0.9, "the look move didn't win over the gaze"
+        w.cat.look_at(None); w.cat.anims, w.cat.spot, w.cat.facing = [], "floor", 1; frames()
         tl.IS_MAC = True; mw = tl.Window(app); tl.IS_MAC = False   # on a Mac: no Move to monitor row
         assert not mw.monitor_row.get_visible(), "Move to monitor shown on a Mac"
         mw.cat.stop(); mw.destroy()
+        tl.save_setting("outside", True); bw = tl.Window(app); tl.save_setting("outside", False)   # opens with the border
+        bw.cat.stop(); bw.destroy()
         # ... and with the see-through border: let go out there, it drops to the floor beside the app
         g = w.cat.SIZE + 16
         w.cat.size, w.cat.list_box, w.cat.inset = (lambda: (800 + 2 * g, 680)), (lambda: (g + 120, 200, 560, 300)), g
@@ -521,6 +559,33 @@ def act(app):
         assert w._gutter == 0 == w.cat.inset and w.card.get_margin_end() == 0 and not w.has_css_class("tl-outside")
         assert tl.load_settings()["outside"] is False
         w.lookup_action("outside").change_state(GLib.Variant("b", True)); assert w._gutter == g
+        # The resize grips beside the card (the desktop's edges are out at the invisible border): a press
+        # there hands the resize to the desktop, unless Byte, its bubble or a toast is there
+        from gi.repository import Graphene
+        w.card.compute_bounds = lambda _o: (True, Graphene.Rect().init(g, 0, 800, 680))
+        resized = []
+        w._begin_resize = lambda *a: resized.append(a)
+        class Press:
+            claimed = False
+            def set_state(self, st): Press.claimed = st == Gtk.EventSequenceState.CLAIMED
+            def get_current_event(self): return None
+            def get_device(self): return "pointer"
+            def get_current_button(self): return 1
+            def reset(self): pass
+        w._grip_pressed(Press(), 1, g - 3, 300)
+        assert Press.claimed and resized and resized[0][0] == "w" and resized[0][3:5] == tuple(
+            v + o for v, o in zip((g - 3, 300), w.get_surface_transform())), resized
+        Press.claimed = False; w._grip_pressed(Press(), 1, g + 40, 300)
+        assert not Press.claimed and len(resized) == 1, "a press on the app started a resize"
+        pick = w.pick
+        w.pick = lambda *_a: w.cat.area; assert w._grip_edge(g - 3, 300) is None, "a resize stole Byte's click"
+        w.pick = lambda *_a: w.cat.close_btn; assert w._grip_edge(g - 3, 300) is None, "a resize stole the bubble's click"
+        w.pick = pick
+        w._grip_show("e"); assert w._grip_cursor == "e-resize"
+        w.lookup_action("outside").change_state(GLib.Variant("b", False))
+        assert w._grip_cursor is None and w._grip_edge(g - 3, 300) is None, "grips without the border"
+        w.lookup_action("outside").change_state(GLib.Variant("b", True))
+        del w.card.compute_bounds
         w.lookup_action("cat").change_state(GLib.Variant("b", False))
         assert not w.cat.get_visible() and not w.cat.timers, "hiding the cat left it running"
         assert w._gutter == 0, "no cat, no border"

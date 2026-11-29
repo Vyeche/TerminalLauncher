@@ -66,9 +66,16 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   the app is a `tl-card` with a see-through border of `Cat.SIZE + 16` px on each side (☰ → Byte can
   leave the window, setting `outside`, **off by default**: COSMIC's focus outline wraps the whole
   window, and reporting the border as shadow hides Byte, since COSMIC clips to the geometry); the window's input region is the card plus the cat (plus the
-  bubble while it asks), so the empty border lets clicks through. No border when maximized, full
+  bubble while it asks) plus resize grips, so the rest of the border lets clicks through. The
+  desktop's resize edges are out at the invisible border, so an `RESIZE_GRIP`-wide strip beside the
+  card resizes the window (`resize_edge`, `_grip_pressed` → `Gdk.Toplevel.begin_resize`); GTK's own
+  ring above and below the card stays in the region. Byte, its bubble and toasts win over a grip.
+  Untried on GNOME. No border when maximized, full
   screen or with the cat hidden. Don't detect tiling: COSMIC reports floating windows as tiled.
   Clear backgrounds only on `window > dialog-host`, never `window > *` (tooltips hang off the window).
+- **Byte's eyes follow the pointer** over the window (`cat_gaze`, `Cat.look_at`, pose keys `look`,
+  `look_y` in screen directions); walking, being carried and the `look` move win, and the frame timer
+  stops once the eyes settle.
 - **Byte the cat** (`Cat`, `draw_cat`, `CAT_*`, `BADGES`): never needs looking after, never goes
   online (so no weather), and stays quiet: one voice per moment (the cat says tips and badges; toasts
   are for errors and buttons), at most one extra sound per action (a badge's sparkle beats a tip's
