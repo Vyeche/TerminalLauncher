@@ -505,6 +505,12 @@ def act(app):
         w.cat.look_at((w.cat.x + 64, w.cat.y - 400)); assert frames() is False, "the frame timer kept going"
         p = w.cat._pose_now(); assert p["look_y"] < -0.9 and abs(p["look"]) < 0.1, p
         w.cat.facing = -1; assert w.cat._pose_now()["look_y"] < -0.9, "facing left lost the gaze"
+        w.cat.held = True; p = w.cat._pose_now(); w.cat.held = False
+        assert p["look"] == p["look_y"] == 0.0, ("carried, it kept looking away", p)
+        gs = Gtk.Settings.get_default(); gs.set_property("gtk-enable-animations", False)   # no frames: at once
+        w.cat.pointer_at, w.cat.facing = (w.cat.x - 600, w.cat.y + 69), 1
+        p = w.cat._pose_now(); gs.set_property("gtk-enable-animations", True)
+        assert p["look"] < -0.9, ("with animations off the eyes didn't look", p)
         w.cat.look_at(None); frames(); assert w.cat.gaze == (0.0, 0.0) and not w.cat._turning(), w.cat.gaze
         w.cat.spot, w.cat.x = "peek", 800 - 40; frames()   # peeking at the right edge: faces and looks inward
         p = w.cat._pose_now(); assert p["facing"] == -1 and p["look"] < -0.7, p

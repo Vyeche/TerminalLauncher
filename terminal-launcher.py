@@ -1895,6 +1895,8 @@ class Cat:
     def _pose_now(self):
         p = dict(self.pose)
         p["facing"] = self.facing
+        if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
+            self.gaze = self.gaze_target()             # no frames to turn them: look there at once
         p["look"], p["look_y"] = self.gaze             # toward the pointer (walking looks ahead instead)
         p["sleep"] = self.asleep() and not self.anims and not self.target
         if not p["sleep"] and self.now().hour == 22:   # the hour before its nap: heavy eyelids
@@ -1903,7 +1905,7 @@ class Cat:
         if self.typing:                                # talking: lip sync with the typing
             p["mouth"] = "meow" if getattr(self, "talk", False) else "w"
         if self.held:                                  # carried: wide eyes, perked ears, a swinging tail
-            p.update(eyes="wide", mouth="o", ears=1.0, squash=-0.35, blush=0.8,
+            p.update(eyes="wide", mouth="o", ears=1.0, squash=-0.35, blush=0.8, look=0.0, look_y=0.0,
                      tail=math.sin(time.monotonic() * 7) * 0.9)
             return p
         if self.spot == "peek" and not self.target:   # peeking in from the edge faces inward (and looks
