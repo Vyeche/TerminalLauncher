@@ -23,11 +23,14 @@ Realistic problems we want to hear about:
 - The kitty remote-control socket being **reachable by another user** on the same machine.
 
 ## How the code is checked
-- Every pull request and every change to `main` (and the whole tree again each week) is scanned for
-  secrets (gitleaks), security bugs (semgrep) and known-vulnerable dependencies (trivy) on a
-  self-hosted runner. The scan reports; it doesn't block.
+- The code is worked on in the maintainer's own repository first. There, every pull request and every
+  change to `main` (and the whole tree again each week) is scanned for secrets (gitleaks), security
+  bugs (semgrep) and known-vulnerable dependencies (trivy) on a self-hosted runner, before it's
+  copied here. That scan's workflow belongs to the self-hosted setup, so it isn't part of this copy.
+  The scan reports; it doesn't block.
 - The Gauntlet (`scripts/check.sh`, run on every pull request here) also greps the tree for personal
-  data: home-folder paths, e-mail addresses and private words.
+  data: home-folder paths and e-mail addresses always, and the maintainer's list of private words
+  where that list is present (it's kept out of the repo, so pull requests here skip that part).
 - Pull requests here get a review from CodeRabbit.
 
 ## Supported versions

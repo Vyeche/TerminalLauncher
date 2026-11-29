@@ -13,8 +13,8 @@ launcher (see [Installing](Installing#updating)).
 - **Move to monitor** fits a narrow window: its first choice is now **Don't move**, and the row's
   note is shorter (the shortcut it presses is in the tooltip), so the choice no longer shrinks to "Lea…".
 - **A typo in `sessions.json` no longer loses your list.** If a hand edit leaves it unreadable, the
-  launcher keeps it as `sessions.json.broken` and says so in the window, before the next save writes
-  a new list (the same for `settings.json`).
+  launcher keeps it as `sessions.json.broken` and says so in a banner, before the next save writes
+  a new list (the same for `settings.json`). If no copy can be made, nothing is saved over it.
 - **Run a command** copes with commands that end in `;` or `&`, or have a `# comment`: before, the
   window closed at once (or, with a comment, didn't leave a shell).
 - The folder must be a full path (starting with `/` or `~`); a relative one opened in the wrong

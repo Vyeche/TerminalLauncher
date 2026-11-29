@@ -66,10 +66,13 @@ It's plain JSON, so you can, with care:
 - **Close the launcher first.** The window keeps the list in memory and writes all of it back the
   next time you add, edit, move, star, remove or open something, which would undo your edit.
 - **If the file isn't valid JSON** (a stray comma is enough), the launcher copies it to
-  `sessions.json.broken`, shows an empty list and says so in a note at the bottom of the window
+  `sessions.json.broken`, shows an empty list and says so in a banner at the top of the window
   (started from a terminal, it also prints `can't read …` with the line and column). Close the
-  launcher, fix the JSON in the `.broken` copy, and rename it back to `sessions.json`. The same goes
-  for `settings.json` (`settings.json.broken`).
+  launcher, fix the JSON in the `.broken` copy, and rename it back to `sessions.json`. If even the
+  copy can't be made, the banner says so, and the launcher saves nothing over the file until it's
+  fixed: repair `sessions.json` itself.
+- A broken `settings.json` is kept the same way, as `settings.json.broken`, and fixed the same way.
+  Your list stays as it is; only the settings start from their defaults until then.
 - Entries without a `folder` are dropped from the list, and gone from the file at the next save.
 - After changing `autostart` by hand, open the launcher and save any change (or run
   `bash install.sh`) so the login entry is added or removed to match.

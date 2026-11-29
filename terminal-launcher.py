@@ -71,6 +71,7 @@ def _migrate_old_config():
 
 
 LOAD_PROBLEMS = {}   # file name -> what went wrong reading it (the window says so once)
+NO_SAVE = set()      # files that couldn't be read or copied: never written over this run
 
 
 def _keep_broken(path, why):
@@ -79,9 +80,11 @@ def _keep_broken(path, why):
     print(f"terminal-launcher: can't read {path}: {why}", file=sys.stderr)
     try:
         shutil.copy2(path, path.with_name(path.name + ".broken"))
-        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read (kept a copy as {path.name}.broken)"
-    except OSError:
-        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read"
+        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read, so a copy was kept as {path.name}.broken"
+    except OSError:   # no copy: then nothing may be saved over it either
+        NO_SAVE.add(path.name)
+        LOAD_PROBLEMS[path.name] = (f"{path.name} couldn't be read or copied, so changes to it aren't "
+                                    "saved until it's fixed")
 
 
 def load_sessions():
@@ -100,6 +103,8 @@ def load_sessions():
 
 
 def save_sessions(sessions):
+    if CONFIG.name in NO_SAVE:   # unreadable and not copied (see _keep_broken): leave it alone
+        return
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix(".tmp")
     tmp.write_text(json.dumps(sessions, indent=2) + "\n")
@@ -322,8 +327,10 @@ def kitty_attach(entries):
         folder = os.path.expanduser(first["folder"])
         if IS_MAC and not DRY_RUN:   # a socket file left behind by a kitty that has quit
             Path(KITTY_SOCK[len("unix:"):]).unlink(missing_ok=True)
-        _spawn([KITTY, "-o", "allow_remote_control=socket-only", "--listen-on", KITTY_SOCK,
-                "--directory", folder, *shell_run(_inner(first))], folder)
+        err = _spawn([KITTY, "-o", "allow_remote_control=socket-only", "--listen-on", KITTY_SOCK,
+                      "--directory", folder, *shell_run(_inner(first))], folder)
+        if err:
+            return errs + [err]
         for _ in range(0 if DRY_RUN else 40):
             time.sleep(0.2)
             if _kitty_alive():
@@ -372,6 +379,8 @@ def load_settings():
 
 def save_setting(key, value):
     s = load_settings()
+    if SETTINGS.name in NO_SAVE:
+        return
     s[key] = value
     SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     SETTINGS.write_text(json.dumps(s) + "\n")
@@ -2221,6 +2230,9 @@ class Window(Adw.ApplicationWindow):
         self.open_btn.connect("clicked", lambda *_: self._open_many())
         header.pack_end(self.open_btn)
         tv.add_top_bar(header)
+        self.banner = Adw.Banner(button_label="Got it", revealed=False, use_markup=False)   # a file that couldn't be read
+        self.banner.connect("button-clicked", lambda b: b.set_revealed(False))
+        tv.add_top_bar(self.banner)
         # The app is drawn on a card; around it the window can have a see-through border that Byte steps
         # out into (☰ → Byte can leave the window). Clicks on the empty border go to what's behind.
         self.card = Gtk.Box(css_classes=["tl-card"], overflow=Gtk.Overflow.HIDDEN)
@@ -2311,10 +2323,11 @@ class Window(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(self.get_display(), css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self._rebuild()
-        broken = dict(LOAD_PROBLEMS)                # a hand edit broke a file: say so until it's closed
-        LOAD_PROBLEMS.clear()
+        broken = dict(LOAD_PROBLEMS)                # a hand edit broke a file: a banner says so until
+        LOAD_PROBLEMS.clear()                       # it's closed (a toast that stays would hold back the rest)
         if broken:
-            self._add_toast(Adw.Toast(title=GLib.markup_escape_text("; ".join(broken.values())), timeout=0))
+            self.banner.set_title(". ".join(broken.values()) + ".")
+            self.banner.set_revealed(True)
         if not self.sessions and CONFIG.name not in broken:   # an empty list: Byte offers to help
             GLib.timeout_add(1500, lambda: self._offer(
                 "get-started", "It looks like you're just getting started. Shall I open Add for you?",
@@ -3211,7 +3224,7 @@ def app_id():
     folder = _XDG_CONFIG.expanduser().resolve()
     if folder == (Path.home() / ".config").resolve():
         return APP_ID
-    return f"{APP_ID}.Config{hashlib.sha1(str(folder).encode()).hexdigest()[:10]}"
+    return f"{APP_ID}.Config{hashlib.sha256(str(folder).encode()).hexdigest()[:10]}"
 
 
 class App(Adw.Application):

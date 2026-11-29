@@ -251,6 +251,11 @@ tl.SETTINGS.write_text('{"open_mode": "kitty",}')
 assert tl.load_settings() == {} and "settings.json" in tl.LOAD_PROBLEMS
 tl.save_setting("tips", False)
 assert (d / "settings.json.broken").read_text() == '{"open_mode": "kitty",}'
+# no copy possible (here: it's a folder, so it can't be read or copied): nothing is saved over it
+tl.LOAD_PROBLEMS.clear(); tl.CONFIG = d / "list-dir"; tl.CONFIG.mkdir()
+assert tl.load_sessions() == [] and "sessions.json" not in tl.NO_SAVE and "list-dir" in tl.NO_SAVE, tl.NO_SAVE
+tl.save_sessions([{"name": "new", "folder": "/tmp"}])
+assert tl.CONFIG.is_dir(), "saved over a file it couldn't keep a copy of"
 EOF
 python3 - "$APP" <<'EOF' && ok "a command ending in ; or &, or with a # comment, still runs and leaves a shell" || bad "odd commands"
 import importlib.util, subprocess, sys
@@ -742,14 +747,13 @@ def act(app):
         assert not odd.save_btn.get_sensitive(), "a relative folder can't be saved"
         odd.destroy()
 
-        # A hand-edited sessions.json that isn't JSON: a note that stays, kept as .broken, no offer
+        # A hand-edited sessions.json that isn't JSON: a banner, kept as .broken, no offer
         import contextlib, io, tempfile, time
         from pathlib import Path
         real_config, notes, offers = tl.CONFIG, [], []
         tl.CONFIG = Path(tempfile.mkdtemp()) / "sessions.json"
         tl.CONFIG.write_text('[{"name": "a", "folder": "/tmp"},]')
-        add_toast, offer = tl.Window._add_toast, tl.Window._offer
-        tl.Window._add_toast = lambda self, t: notes.append(t.get_title())
+        offer = tl.Window._offer
         tl.Window._offer = lambda self, *a, **k: offers.append(a)
         try:
             with contextlib.redirect_stderr(io.StringIO()):
@@ -757,12 +761,13 @@ def act(app):
             end = time.monotonic() + 1.8               # the get-started offer would come after 1.5 s
             while time.monotonic() < end:
                 GLib.MainContext.default().iteration(False)
-            assert any("sessions.json.broken" in n for n in notes), notes
+            title = w2.banner.get_title()               # plain text: no "&apos;" showing
+            assert w2.banner.get_revealed() and "sessions.json.broken" in title and "&" not in title, title
             assert not offers and not tl.LOAD_PROBLEMS, (offers, tl.LOAD_PROBLEMS)
             assert tl.CONFIG.with_name("sessions.json.broken").exists()
             w2.destroy()
         finally:
-            tl.CONFIG, tl.Window._add_toast, tl.Window._offer = real_config, add_toast, offer
+            tl.CONFIG, tl.Window._offer = real_config, offer
         result["ok"] = True
     except Exception as e:
         import traceback; traceback.print_exc(); result["ok"] = False
