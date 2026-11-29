@@ -464,7 +464,8 @@ def act(app):
             and not w.cat.asking, w.cat.text
         w._pet(); w._pet(); w._pet()                     # still poking soon after: hmph (a frown, arms down)
         assert w.cat.text.startswith(("Hmph", "Hey!")) and any(a[2] == "angry" for a in w.cat.anims), w.cat.text
-        assert w.cat._pose_now()["eyes"] == "angry", "no frown"
+        spin(0.4)                                        # a late gesture from the quick pokes mustn't undo it
+        assert w.cat._pose_now()["eyes"] == "angry", "no frown (CodeRabbit, PR #12)"
         for _ in range(4):                               # 10 pokes in all: the secret badge
             w._pet()
         assert "curious" in w._badges() and tl.load_settings()["stats"]["pets"] == 10

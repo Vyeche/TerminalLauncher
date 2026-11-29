@@ -2672,6 +2672,9 @@ class Window(Adw.ApplicationWindow):
         A few pokes in a row and it has a giggle fit; keep going and it frowns. Ten pokes in all earn a secret badge."""
         now = time.monotonic()
         self._pokes = [t for t in getattr(self, "_pokes", []) if now - t < 6] + [now]
+        if getattr(self, "_talk_timer", 0):            # a quick poke after a poke: no late gesture
+            GLib.source_remove(self._talk_timer)       # over the frown or the giggle fit
+            self._talk_timer = 0
         self.cat.play("wobble", 0.7)
         if self._bump("pets") >= 10 and self._award("curious"):
             return
@@ -2690,7 +2693,11 @@ class Window(Adw.ApplicationWindow):
             self.cat.say(self.cat.rng.choice(["Hehe, that tickles!", "Mmm, that's nice.", "Aww. You're the best."]), 4)
             return
         self._sound("giggle")
-        GLib.timeout_add(250, lambda: self.cat.play("meow", 0.8) and False)   # after the wobble, in time with the giggle
+        def talk():                                    # after the wobble, in time with the giggle
+            self._talk_timer = 0
+            self.cat.play("meow", 0.8)
+            return False
+        self._talk_timer = GLib.timeout_add(250, talk)
         name = self.cat.rng.choice(["Hi!", "Hm?", "Oh, hello!", "Hey there!"])
 
         def tip():
