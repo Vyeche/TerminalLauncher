@@ -3,6 +3,11 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-11-29
+- Byte's words are easier to read: it doesn't wander off on its own while its speech bubble is
+  showing, and when it does walk (over to a row, or out of the pointer's way), the bubble stays still
+  until it gets there.
+
 ## 2026-11-28
 - **Byte has a new look:** no longer a cat, but a soft marshmallow buddy, polished from the owner's
   "ta-da!" sketch: a round top flowing into a soft, slightly pear-shaped body, little soft arms,
