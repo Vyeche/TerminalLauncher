@@ -1543,6 +1543,12 @@ class Cat:
         if child is self.bubble:
             _min, nat = child.get_preferred_size()
             bw, bh = min(nat.width, max(80, w - 12)), nat.height
+            if self.target and self.bubble_box and child.get_visible():   # walking: the bubble stays
+                bx = min(max(self.bubble_box[0], 6), max(6, w - bw - 6))  # put, so it can be read; it
+                by = min(max(self.bubble_box[1], 6), max(6, h - bh - 6))  # moves to Byte once it stops
+                rect.x, rect.y, rect.width, rect.height = round(bx), round(by), bw, bh
+                self.bubble_box = (rect.x, rect.y, bw, bh)
+                return True
             cx = min(max(self.x, 0), w - self.SIZE)       # a cat outside still talks from the edge
             floor = h - self.SIZE - 6
             if self.y >= floor - 4:
@@ -1995,7 +2001,10 @@ class Cat:
                 self.play("blink", 0.18)
             elif r < 0.25:
                 self.play(self.rng.choice(["tail", "ear", "look", "wink"]), 1.0)
-            if self.spot in ("row", "peek") and now > self.back_at:
+            talking = now < self.until and self.bubble.get_visible()
+            if talking:                               # it waits until it's done talking: walking text
+                pass                                  # is hard to read
+            elif self.spot in ("row", "peek") and now > self.back_at:
                 self.wander("floor")
             elif now > self.next_move:
                 self.next_move = now + self.rng.uniform(25, 60)

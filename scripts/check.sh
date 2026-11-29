@@ -528,6 +528,20 @@ def act(app):
         w.cat.anims = [(time.monotonic(), 1.0, "look")]; w.cat.anims[0] = (time.monotonic() - 0.25, 1.0, "look")
         assert w.cat._pose_now()["look"] > 0.9, "the look move didn't win over the gaze"
         w.cat.look_at(None); w.cat.anims, w.cat.spot, w.cat.facing = [], "floor", 1; frames()
+        # Talking: it doesn't wander off until the bubble is gone, and while it has to walk (a row visit),
+        # the bubble stays where it is, so the words don't slide around
+        w.cat.x, w.cat.y, w.cat.target, w.cat.path, w.cat.spot = 300, floor, None, [], "floor"
+        w.cat.say("hello there", 10); w.cat.next_move, w.cat.back_at = 0, 0
+        w.cat._idle(); assert not w.cat.target, "wandered off mid-sentence"
+        from gi.repository import Gdk
+        rect = Gdk.Rectangle(); w.cat._place(w.stage, w.cat.bubble, rect); before = (rect.x, rect.y)
+        w.cat.target, w.cat.x = (100, floor), 200
+        rect = Gdk.Rectangle(); w.cat._place(w.stage, w.cat.bubble, rect)
+        assert (rect.x, rect.y) == before, ("the bubble slid along while it walked", before, (rect.x, rect.y))
+        w.cat.target = None
+        rect = Gdk.Rectangle(); w.cat._place(w.stage, w.cat.bubble, rect)
+        assert (rect.x, rect.y) != before, "the bubble didn't follow once it stopped"
+        w.cat.until, w.cat.next_move = 0, time.monotonic() + 99
         tl.IS_MAC = True; mw = tl.Window(app); tl.IS_MAC = False   # on a Mac: no Move to monitor row
         assert not mw.monitor_row.get_visible(), "Move to monitor shown on a Mac"
         mw.cat.stop(); mw.destroy()
