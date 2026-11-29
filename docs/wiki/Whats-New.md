@@ -4,6 +4,10 @@ Changes you'd notice, newest first. To get them: `git pull` in your clone, then 
 launcher (see [Installing](Installing#updating)).
 
 ## 2026-11-28
+- **Byte's eyes follow your mouse** while the pointer is over the window.
+- **Resizing with Byte's border on:** with **☰ → Byte can leave the window** on, drag just outside the
+  app's left or right side (or a corner) to resize the window. Before, the side edges didn't
+  resize at all, since they're out at the invisible border. Not yet tried on GNOME.
 - **macOS, first try:** `bash install.sh` makes a Terminal Launcher app in `~/Applications`; kitty,
   iTerm2 tabs and Terminal.app windows, a LaunchAgent for start at login, zsh and `afplay`. Not yet
   tried on a real Mac. See [On a Mac](Installing#on-a-mac).

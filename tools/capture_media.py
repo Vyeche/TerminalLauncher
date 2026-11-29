@@ -47,6 +47,7 @@ Nothing here touches your screen, your list or your terminals:
 Needs Xvfb, ffmpeg, dbus-run-session, python3-gi (GTK 4, libadwaita), python3-gi-cairo (GTK's cairo
 bridge, which draws Byte the cat) and pycairo (for probe)."""
 import json
+import math
 import os
 import re
 import shutil
@@ -949,6 +950,11 @@ def scene_tour(r):
     def expect(name, t):
         events.append({"t": t, "kind": "expect", "name": name})
 
+    st = r.cat_state()                               # Byte waits mid-floor, so the pointer can go all round it
+    sw, sh = st["stage"]
+    size = st["area"][2]
+    r.cat_cmd("go", x=round(sw / 2 - size / 2 - 80), y=sh - size - 6, spot="floor")
+    r.wait_cat()
     rec, start = r.record(mkv)
     t_rec = time.time()
     beat("Your terminals and coding agents,|one click away")
@@ -956,26 +962,30 @@ def scene_tour(r):
         r.glide(*r.row_part(n, "text"), t=0.3)
     time.sleep(0.4)
 
-    beat("Meet Byte, the launcher's cat")            # on the floor, bottom left, still greeting
-    expect("chirp", pet(r, events, t=0.5))
-    time.sleep(1.9)
+    beat("Meet Byte, the launcher's cat.|Its eyes follow your mouse")   # on the floor, bottom left
+    cx, cy = r.cat()
+    for dx, dy in ((-270, -40), (-20, -300), (270, -60), (60, -150)):   # left, up, right: its eyes follow
+        r.glide(cx + dx, cy + dy, t=0.35)
+        time.sleep(0.4)
 
-    beat("It roams: peeks in, pops out,|and comes back")
+    beat("Poke it, and it asks|how it can help")
+    expect("meow", pet(r, events, t=0.4))            # it wobbles, meows and asks, with buttons
+    time.sleep(1.3)
+    jx, jy = r.at(type="GtkButton", text="A joke", pop=False)
+    expect("babble", r.click(jx, jy, t=0.4, events=events))
+    r.glide(*r.park(), t=0.3)
+    time.sleep(2.2)                                  # the joke types itself out
+
+    beat("Pick it up,|put it anywhere")
+    mx, my = margin_spot(r, "right", rise=230)
     st = r.cat_state()
-    sw, sh = st["stage"]
-    size, floor = st["area"][2], st["stage"][1] - st["area"][2] - 6
-    r.cat_cmd("go", x=-size * 0.45, y=floor - 120, spot="peek")   # half out of the left edge, looking in
-    r.wait_cat()
+    ox, oy = st["area"][0] - st["x"], st["area"][1] - st["y"]   # stage → window
+    cx, cy = r.cat()
+    r.drag((cx, cy), (mx + ox + size / 2, my + oy + size / 2), duration=1.0, events=events, settle=0.05)
+    r.glide(*r.park(), t=0.3)
     time.sleep(0.9)
-    r.cat_cmd("wander", kind="outside", side="left")    # "Back in a bit."
-    r.wait_cat()
-    time.sleep(0.3)
-    r.cat_cmd("come_back", side="right")                # in from the right edge
-    r.cat_cmd("go", x=sw - size - 160, y=floor, spot="floor")
-    r.wait_cat()
-    time.sleep(0.3)
 
-    beat("New: ★ star your favorites")
+    beat("★ Star your favorites")
     when = star(r, "Docs site", events, t=0.6)      # Byte walks over to it
     expect("star", when)
     expect("badge", when + TIP_DELAY)                # Byte: "New badge: First star!"
@@ -986,16 +996,6 @@ def scene_tour(r):
     expect("star", released)
     r.glide(*r.row_part("Data pipeline", "text"), t=0.3)
     time.sleep(1.2)
-
-    beat("Open all your favorites at once")
-    used_menu = menu_item(r, r.header("open-menu"), "Open favorites", events)
-    if not used_menu:                                # the menu would be cut off: the shortcut instead
-        r.glide(*r.park(), t=0.3)
-        events.append({"t": time.time(), "kind": "keys", "keys": "Ctrl+Shift+Enter"})
-        r.X.key("ctrl+shift+Return")
-    expect("open", time.time())
-    r.glide(*r.park(), t=0.35)
-    time.sleep(1.3)
 
     beat("Tick a few,|open them together")
     for n in ("API server", "Dev server"):
@@ -1016,14 +1016,14 @@ def scene_tour(r):
     time.sleep(0.9)
 
     beat("Add one in seconds")
-    add_terminal(r, events, autostart=True, beat=lambda: beat("Start it when you log in"), typing=0.7)
-    time.sleep(0.8)
+    add_terminal(r, events, autostart=True, beat=lambda: beat("Start it when you log in"), typing=0.5)
+    time.sleep(0.5)
 
     beat("Drag to change the order")
     released = drag_onto(r, NEW_ENTRY[0], "API server", events, duration=1.1, settle=0.5)
     expect("drop", released)
     r.glide(*r.park(), t=0.4)
-    time.sleep(1.6)                                  # Byte walks over to it
+    time.sleep(1.0)                                  # Byte walks over to it
     events.append({"t": time.time(), "kind": "end"})
     r.stop_record(rec)
 

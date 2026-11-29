@@ -27,7 +27,8 @@ On a Wayland desktop an app can't put a little window of its own anywhere on the
 launcher can make room instead (**☰ → Byte can leave the window**, off by default): its window is a bit wider than what you see, with a **see-through
 border** on the left and right (about the cat's width), and Byte can walk out there and sit beside
 the app. Clicks on the empty border go through to whatever is behind it; only the app, the cat (and
-its bubble while it asks something) take them. The border goes away by itself when the window is maximized or full screen, or when the cat is
+its bubble while it asks something) take them, plus a thin strip along each side of the app for
+resizing. The border goes away by itself when the window is maximized or full screen, or when the cat is
 hidden. An open window keeps its size when you flip the switch (the app just gets wider or narrower);
 the next time it opens, it makes the room itself. Out there Byte sits and walks along the bottom; it
 doesn't walk off past the border (the window's real edge is invisible, so it would look cut off).
@@ -36,8 +37,10 @@ A few things come with it, because the desktop still sees one bigger window:
 - the desktop's focus outline and window snapping use the whole window, border included, so the
   border shows as a frame around empty space (that's why it's off by default). On COSMIC the outline
   can't be moved in: COSMIC shows only what's inside it, so Byte would vanish out there;
-- resizing by dragging a side edge may not work, since the see-through sides let clicks through;
-  turn the switch off for a moment, or use the desktop's own way of resizing;
+- the desktop's own resize edges are out at the invisible edge, so the launcher has its own: drag
+  the app's left or right side (the pointer turns into a resize arrow just outside it), or a corner.
+  The top and bottom edges work as usual. This should work on GNOME too, but hasn't been tried
+  there yet;
 - with tiling turned on, the border shows as an empty strip inside the tile. Turn the switch off
   if you'd rather not have it.
 
@@ -62,6 +65,8 @@ A few things come with it, because the desktop still sees one bigger window:
   and it asks "Make it a favorite?" (**Star it**); with an empty list it offers to open **Add**. Each
   offer has **Not now** (not again until you reopen the launcher) and **Don't ask again** (for good;
   **☰ → Show tips again** brings them back). **☰ → Tips** turns offers off too.
+- **Its eyes follow your mouse** while the pointer is over the window, and look ahead again when it
+  leaves.
 - **Its face shows how it feels:** big shiny eyes that turn happy (^ ^), wide, sleepy (the hour
   before its nap), hearts (when petted) or sparkles (a badge); rosy cheeks; ears that perk up or droop;
   a curly tail that wags; squash and stretch when it hops. While it asks something, it sits still and
