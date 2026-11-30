@@ -205,9 +205,16 @@ def _inner(entry):
         cmd = (entry.get("command") or "").strip() or "true"
         # eval keeps the command apart: a trailing ";" or "&" or a "# comment" can't break what follows
         return f"eval {shlex.quote(cmd)}; echo; echo '[Command finished. This is a normal shell now.]'; exec {shell()}"
-    label, new, resume = AGENTS.get(kind, AGENTS["claude"])
+    agent = kind if kind in AGENTS else "claude"
+    label, new, resume = AGENTS[agent]
     sid = (entry.get("session") or "").strip()
     cmd = resume.format(sid=shlex.quote(sid)) if sid else new
+    name = (entry.get("name") or "").strip()
+    if agent == "claude" and name:
+        # The entry's name on the tab and in Claude's prompt box. An older Claude would refuse --name,
+        # so the terminal's own shell (its PATH, its claude) asks `claude --help` first.
+        cmd = (f"if claude --help 2>/dev/null | grep -qF -e '--name <'; then {cmd} --name {shlex.quote(name)}; "
+               f"else {cmd}; fi")
     return f"{cmd}; echo; echo '[{label} exited. This is a normal shell now.]'; exec {shell()}"
 
 
@@ -292,7 +299,8 @@ def launch_tabs(entries):
 # launches can find that window and add tabs to it. Your normal kitty settings are not changed.
 # The socket keeps its old name from before the rename (Claude Launcher), so a kitty window that is
 # already open, and scripts that talk to it (kitty-relaunch.sh in NineLives), keep working.
-# Tabs get no fixed title, so Claude's live title (with its working spinner) shows on each tab.
+# Tabs get no fixed title, so Claude's live title (with its working spinner) shows on each tab; Claude
+# is given the entry's name (--name), so that title is the name from the list.
 # macOS has no abstract sockets ("@"), so there it's a file in your private temp folder.
 KITTY_SOCK = ("unix:" + os.path.join(os.environ.get("TMPDIR") or "/tmp", "claude-launcher-kitty") if IS_MAC
               else "unix:@claude-launcher-kitty")

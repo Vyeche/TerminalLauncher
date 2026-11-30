@@ -30,7 +30,8 @@ dragging rows, on a made-up list. The sounds and the music are the launcher's ow
 | Terminal only | a shell |
 | Run a command | your command, e.g. `npm run dev` or `htop` |
 
-When the agent or command exits, the terminal stays open as a normal shell.
+When the agent or command exits, the terminal stays open as a normal shell. A Claude Code entry's
+name goes to Claude too (`--name`, if your version knows it), so its tab shows the name from your list.
 For Claude Code, **Start from a recent Claude session** fills in the name, folder and ID from Claude
 Code's own history (`~/.claude/projects`).
 

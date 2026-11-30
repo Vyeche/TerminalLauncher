@@ -45,7 +45,7 @@ for mode in kitty tabs windows; do
   echo "{\"open_mode\": \"$mode\"}" > "$CFG/settings.json"
   out="$(python3 "$APP" --autostart --dry-run 2>&1)"; rc=$?
   [ $rc -eq 0 ] && ok "$mode: exits 0" || { bad "$mode: exit $rc"; printf '%s\n' "$out" | sed 's/^/        /'; }
-  for want in "omp;" "htop;" "claude --resume 0a1b2c3d"; do
+  for want in "omp;" "htop;" "claude --resume 0a1b2c3d --name Resume"; do
     grep -qF -- "$want" <<< "$out" && ok "$mode: runs $want" || bad "$mode: missing $want"
   done
   grep -q "Not at login" <<< "$out" && bad "$mode: opened an entry not marked for login" || ok "$mode: only login entries"
@@ -266,6 +266,30 @@ for cmd in ("echo hi;", "echo hi &", "echo hi # say hi", "echo 'x \"y\"' && echo
     out = subprocess.run(["bash", "-c", tl._inner({"kind": "command", "command": cmd})],
                          capture_output=True, text=True, timeout=10)
     assert "hi" in out.stdout and "[Command finished" in out.stdout, (cmd, out.stdout, out.stderr)
+EOF
+python3 - "$APP" "$T" <<'EOF' && ok "Claude gets the entry's name (--name), quoted, only when its claude knows the flag" || bad "Claude --name"
+import importlib.util, os, subprocess, sys
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+tl.shell = lambda: "true"
+fake = os.path.join(sys.argv[2], "fake-claude"); os.makedirs(fake, exist_ok=True)
+def claude(help_text):   # a claude that prints its help, or else the arguments it was given
+    with open(os.path.join(fake, "claude"), "w") as f:
+        f.write(f'#!/bin/sh\nif [ "$1" = --help ]; then echo "{help_text}"; else printf "[%s]" "$@"; echo; fi\n')
+    os.chmod(os.path.join(fake, "claude"), 0o755)
+os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
+def run(entry):
+    return subprocess.run(["bash", "-c", tl._inner(entry)], capture_output=True, text=True, timeout=10).stdout
+claude("  -n, --name <name>  Set a display name")
+assert "[--name][Real Estate]" in run({"kind": "claude", "name": " Real Estate "})
+assert "[--resume][abc][--name][It's \"odd\" $HOME]" in run({"kind": "claude", "name": "It's \"odd\" $HOME", "session": "abc"})
+assert "--name" not in tl._inner({"kind": "claude", "name": ""}) + tl._inner({"kind": "claude"})
+assert "--name" not in tl._inner({"kind": "omp", "name": "x"}) + tl._inner({"kind": "opencode", "name": "x"})
+assert "[--name]" in run({"kind": "aider", "name": "x"})
+claude("  -r, --resume")   # an older Claude without --name: left out, so it doesn't refuse to start
+out = run({"kind": "claude", "name": "x", "session": "abc"})
+assert "[--resume][abc]" in out and "--name" not in out, out
+assert "--name" not in run({"kind": "claude", "name": "x"})
 EOF
 python3 - "$APP" <<'EOF' && ok "relative folders aren't opened; an unstartable terminal is an error, not a crash" || bad "folders and spawn errors"
 import importlib.util, os, sys, tempfile
