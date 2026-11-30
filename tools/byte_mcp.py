@@ -266,6 +266,7 @@ class Session:
                 a = self.menu("Stay here")
                 check("Stay here: off again", not a["byte"]["stay"], a["byte"])
             with step('picking it up'):
+                self.need()                                      # (running again if an earlier step left it closed)
                 mx, my = cm.margin_spot(self.r, "right", rise=200)          # its top-left in the right margin
                 size = self.r.cat_state()["area"][2]
                 a = self.drag(mx + size / 2, my + size / 2)
