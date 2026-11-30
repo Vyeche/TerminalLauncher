@@ -292,13 +292,13 @@ assert "[--resume][abc]" in out and "--name" not in out, out
 assert "--name" not in run({"kind": "claude", "name": "x"})
 EOF
 python3 - "$APP" "$T" <<'EOF' && ok "kitty: an open session is switched to, not opened twice; only while its agent runs" || bad "kitty switch"
-import importlib.util, json, os, subprocess, sys
+import importlib.util, json, os, shlex, subprocess, sys
 spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tl)
 t = sys.argv[2]; d = os.path.join(t, "home"); lsf, logf = os.path.join(t, "kitty-ls.json"), os.path.join(t, "kitty.log")
 tl.KITTY = os.path.join(t, "kitty-stub")   # answers `ls` from a file and writes down everything else
 with open(tl.KITTY, "w") as f:
-    f.write(f'#!/bin/sh\nfor a; do [ "$a" = ls ] && exec cat {lsf}; done\necho "$*" >> {logf}\n')
+    f.write(f'#!/bin/sh\nfor a; do [ "$a" = ls ] && exec cat {shlex.quote(lsf)}; done\necho "$*" >> {shlex.quote(logf)}\n')
 os.chmod(tl.KITTY, 0o755)
 A = {"name": "A", "folder": d, "kind": "claude", "session": "sess-1"}
 A2 = {"name": "A again", "folder": d, "kind": "claude", "session": " sess-1 "}
@@ -319,7 +319,9 @@ assert not errs and sw == ["A"] and "focus-window --match id:7" in log and "--ty
 errs, sw, log = attach([A, B, B], [tag])                # with others: those open, no switching
 assert not errs and sw == ["A"] and log.count("--type=tab") == 2 and "focus-window" not in log, (errs, sw, log)
 errs, sw, log = attach([A, A2], [])                     # not open: once, even if listed twice
-assert not errs and sw == ["A again"] and log.count("--type=tab") == 1 and tl.KITTY_TAG in log, (errs, sw, log)
+assert not errs and sw == [] and log.count("--type=tab") == 1 and tl.KITTY_TAG in log, (errs, sw, log)
+errs, sw, log = attach([A], [])                         # a second ▶ while its tab is still starting
+assert not errs and sw == ["A"] and "--type=tab" not in log, ("opened it twice", errs, sw, log)
 assert tl.kitty_attach([B]) == []                        # callers that don't ask for `switched`
 # the tag is there while the agent runs, and gone once it exits (the shell left over isn't the session)
 fake = os.path.join(t, "fake-agent"); os.makedirs(fake, exist_ok=True)
@@ -657,10 +659,11 @@ def act(app):
         w.activate_action("win.byte-nap", None)
         assert w.cat.asleep() and "Wake up" in byte_menu(), "no nap"
         w._pet(); assert not w.cat.asleep() and not w.cat.asking, "a poke didn't end the nap"
-        w.activate_action("win.byte-nap", None); w.activate_action("win.byte-nap", None)
+        w.activate_action("win.byte-nap", None); w.activate_action("win.byte-wake", None)
         assert not w.cat.asleep(), "Wake up didn't wake it"
         w.cat.now = lambda: DT(2026, 11, 25, 23, 30)      # at night it sleeps; Wake up keeps it up a while
-        assert w.cat.asleep(); w.activate_action("win.byte-nap", None); assert not w.cat.asleep()
+        assert w.cat.asleep(); w.activate_action("win.byte-wake", None); assert not w.cat.asleep()
+        w.cat.nap(); w.cat.wake(); assert not w.cat.asleep(), "woken from a nap at night, it fell asleep again"
         w.cat.now, w.cat.awake_until = (lambda: DT(2026, 11, 25, 12, 0)), 0.0
         w.activate_action("win.byte-stay", None)
         assert w.cat.stay and tl.load_settings()["cat_stay"] is True
@@ -690,10 +693,13 @@ def act(app):
         w.cat._door_step(d["t"] + 0.5); assert w.cat._door_look()[1] == 1.0, "the door didn't pop up"
         w.cat._door_step(d["t"] + 1.15); p = w.cat._pose_now()
         assert 0 < p["shade"] < 1 and p["alpha"] == 1 and w.cat.x > d["bx"], ("not going dark into it", p["shade"], w.cat.x)
+        assert p["step"] is not None, "it doesn't walk into its door, it slides"
         w.cat._door_step(d["t"] + 1.5); assert w.cat._pose_now()["alpha"] < 1, "it doesn't fade once it's in the dark"
         w.cat._door_step(d["t"] + 9)
         assert w.cat.spot == "away" and w.cat.gone and not w.cat.door and not w.cat.door_area.get_visible()
         assert w.cat._pose_now()["alpha"] == 0 and not w.cat.area.get_can_target(), "an invisible Byte took clicks"
+        w.cat.passthrough(True); w.cat.passthrough(False)   # a row drag ends while it's out
+        assert not w.cat.area.get_can_target(), "an invisible Byte took clicks after a row drag"
         w.cat.react("hop", "hello")                      # back in by a door on the other side
         d = w.cat.door
         assert d and d["way"] == "in" and w.cat.spot == "arriving" and w.cat.x < w.cat.size()[0] / 2, \

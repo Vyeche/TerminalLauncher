@@ -1003,9 +1003,10 @@ def scene_tour(r):
     for n in ("API server", "Dev server"):
         when = tick(r, n, events, t=0.4)
         time.sleep(0.2)
-    expect("tip", when + TIP_DELAY)                  # Byte: "Psst: ticked rows open together…"
-    time.sleep(0.6)
-    ox, oy = r.header("open")
+    expect("tip", when + TIP_DELAY)                  # Byte asks "Open them together?" with buttons
+    time.sleep(1.0)
+    btn = r.find(type="GtkButton", text="Open them", need=False)   # answer it (it stays up until then)
+    ox, oy = r.at(type="GtkButton", text="Open them") if btn else r.header("open")
     expect("open", r.click(ox, oy, t=0.45, events=events))
     r.glide(*r.park(), t=0.25)
     time.sleep(0.9)

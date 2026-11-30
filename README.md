@@ -42,7 +42,7 @@ Code's own history (`~/.claude/projects`).
   private socket (`unix:@claude-launcher-kitty`). Later launches add tabs to that same window. Your
   normal kitty settings aren't changed. Prefers the official kitty build in `~/.local/kitty.app`.
   A saved session that's already running there isn't opened twice: its row says **● Open in kitty**,
-  and ▶ switches to its tab.
+  and ▶ switches to its tab (tabs opened by an older version of the launcher aren't recognized).
 - **One new window**: one GNOME Terminal window with a tab for each.
 - **Separate windows**: each in its own COSMIC Terminal window (falls back to GNOME Terminal, then
   `x-terminal-emulator`).
@@ -146,7 +146,7 @@ have to look after it; it just keeps you company:
   Earning one plays a small sparkle and Byte cheers. **☰ → Badges…** shows what you've found and
   hints at the rest (Byte's tooltip shows the count).
 
-![Byte walks along the bottom of the window, climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "I'll be right back." and walks out of the right edge, then comes back in from the left (recorded before its little door)](docs/images/gifs/cat.gif)
+![Byte walks along the bottom of the window and climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "Back in a bit.", walks to the right, and goes out by a little door that pops up and sinks away; then a door pops up on the left and it walks back in](docs/images/gifs/cat.gif)
 
 ![The Badges window: 5 of 12 found, earned badges with their dates, the rest locked with how to earn them](docs/images/badges.png)
 

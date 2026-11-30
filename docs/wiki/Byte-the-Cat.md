@@ -5,7 +5,7 @@ sloping shoulders with little mitten arms, a soft pear-shaped body, two short le
 scoop, big oval eyes and no mouth. It lives in the launcher's window. You never have to play with it or look after it: it's just there,
 and it does little things. (Until November 2026 Byte was a ginger cat.)
 
-![Byte walks along the bottom of the window, climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "I'll be right back." and walks out of the right edge, then comes back in from the left (recorded before its little door)](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/gifs/cat.gif)
+![Byte walks along the bottom of the window and climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "Back in a bit.", walks to the right, and goes out by a little door that pops up and sinks away; then a door pops up on the left and it walks back in](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/gifs/cat.gif)
 
 ## Where it goes
 Byte floats over the window and moves around on its own, every half a minute or so:

@@ -111,8 +111,10 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
 - **No second copies in kitty** (`session_tag`, `_tag_cmd`, `kitty_tagged`, `kitty_attach(…, switched)`):
   an entry with a session ID tags its kitty tab with the user variable `tl_entry` (a hash of agent and
   ID, never the ID) while the agent runs, set from the tab's own shell (kitty's SetUserVar escape code,
-  so old kittys just ignore it). `kitty_attach` reads only that variable from `ls`, switches to an open
-  one instead of opening it again, and reports it in `switched`. Other modes can't see their tabs.
+  so old kittys just ignore it). `kitty_attach` reads only that variable from `ls` and doesn't open a
+  session that's open (or whose tab started in the last 8 s, `_KITTY_STARTING`) again; those go into
+  `switched`, and only when nothing new opens does it focus that tab. The same session twice in one
+  batch opens once and isn't counted as switched. Other modes can't see their tabs.
 - **macOS** (`IS_MAC`): Terminal.app (`terminal_argv`, AppleScript through `osascript`), iTerm2 for
   tabs (`launch_tabs`, `ITERM`), a LaunchAgent plist for start at login (`sync_autostart`), zsh
   (`shell()`), `afplay`, kitty's socket as a file under `$TMPDIR`, no Move to monitor. Linux behavior

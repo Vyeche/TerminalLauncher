@@ -353,6 +353,9 @@ def _kitty_alive():
     return _kitty_ls() is not None
 
 
+_KITTY_STARTING = {}   # session tag → when its kitty tab was started (kitty_attach)
+
+
 def kitty_tagged(data):
     """{tag: kitty window id} for the tabs whose agent session is running (tagged by `_inner`)."""
     found = {}
@@ -377,10 +380,14 @@ def kitty_attach(entries, switched=None):
         return errs or ["Nothing to open"]
     data = _kitty_ls()
     running, fresh, found = kitty_tagged(data), [], []
+    now = time.monotonic()
+    starting = {t for t, when in _KITTY_STARTING.items() if now - when < 8 and t not in running}
     for e in ok:
         tag = session_tag(e)
-        if tag and (tag in running or any(session_tag(f) == tag for f in fresh)):
-            found.append((e, running.get(tag)))   # open already (or twice in this batch: once is enough)
+        if tag and (tag in running or tag in starting):
+            found.append((e, running.get(tag)))   # open already (or its tab is still starting)
+        elif tag and any(session_tag(f) == tag for f in fresh):
+            continue                              # twice in this batch: once is enough
         else:
             fresh.append(e)
     if switched is not None:
@@ -399,6 +406,10 @@ def kitty_attach(entries, switched=None):
                 pass   # it's open either way; switching to it is a nicety
         return errs
     ok = rest = fresh
+    if not DRY_RUN:                               # until its shell sets the tag (a moment), it counts
+        for e in fresh:                           # as open, so a quick second ▶ doesn't start another
+            if session_tag(e):
+                _KITTY_STARTING[session_tag(e)] = now
     if data is None:
         first = ok[0]
         folder = os.path.expanduser(first["folder"])
@@ -1291,7 +1302,7 @@ def draw_cat(cr, size, p):
             k = 0.65 + 0.35 * math.sin(t * 7 + i * 1.9)
             _sparkle(cr, x, y - p["hop"] * 12, r * k); cr.set_source_rgb(*CAT_GOLD); cr.fill_preserve()
             cr.set_source_rgb(*CAT_LINE); cr.set_line_width(0.9); cr.stroke()
-    if p["sleep"]:
+    if p["sleep"] and alpha > 0:
         cr.select_font_face("Sans", 0, 1)
         for x, y, fs in ((92, 42, 12), (102, 32, 9), (110, 24, 7)):
             cr.new_path(); cr.set_font_size(fs); cr.move_to(x, y); cr.text_path("z")
@@ -2196,7 +2207,7 @@ class Cat:
 
     def visit(self, widget):
         """Go and sit beside a row (in the margin when there's room, else on the floor below it)."""
-        if not self.visible or widget is None or self.stay:
+        if not self.visible or widget is None or self.stay or self.door:
             return
         ok, b = widget.compute_bounds(self.overlay)
         if not ok:
@@ -2230,6 +2241,8 @@ class Cat:
     def pick_up(self):
         """Lifted by the pointer: it stops what it's doing, dangles and says so."""
         self.close_question()
+        if self.door or self.gone:                    # at its door: it stays here instead
+            self._door_cancel()
         self.held, self.target, self.path = True, None, []
         self.spot = "held"
         self.say(self.rng.choice(["Wheee!", "Whoa, up we go!", "Hehe, careful!", "Ooh! Where to?"]), 3)
@@ -2278,7 +2291,7 @@ class Cat:
 
     def passthrough(self, on):
         """While a row is dragged, the cat mustn't catch the drop."""
-        self.area.set_can_target(not on)
+        self.area.set_can_target(not on and not self.gone)
 
     def _menu(self, x, y):
         self._cancel_scoot()
@@ -2456,9 +2469,9 @@ class Cat:
 
     def wake(self):
         """From a nap, or at night for the next half hour."""
-        was_night = not self.nap_until > time.monotonic()
         self.nap_until = 0.0
-        if was_night:
+        h = self.now().hour
+        if h >= 23 or h < 6:                          # at night: up for half an hour
             self.awake_until = time.monotonic() + 30 * 60
         self.was_asleep = False                       # (no second stretch from the idle check)
         self.react("stretch", self.rng.choice(["I'm up! What did I miss?", "Morning! Or whatever time it is.",
@@ -2519,6 +2532,7 @@ class Cat:
             p[self.rest] = min(1.0, (time.monotonic() - self.slept_at) / 0.8) if anim else 1.0
             if p[self.rest] < 1:
                 self._ensure_frames()
+        p["step"] = self.phase if self.target and self.speed == CAT_SPEED else None   # walking, not falling
         if self.gone:
             p["alpha"] = 0.0
         if self.door:                                 # walking through its door: fading and shrinking
@@ -2532,7 +2546,6 @@ class Cat:
                 p["step"] = self.phase
         if not p["sleep"] and self.now().hour == 22:   # the hour before its nap: drowsy, content
             p["eyes"], p["blush"] = "sleepy", 0.7
-        p["step"] = self.phase if self.target and self.speed == CAT_SPEED else None   # walking, not falling
         if self.typing:                                # talking: lip sync with the typing
             p["mouth"] = "meow" if getattr(self, "talk", False) else "w"
         if self.held:                                  # carried: wide eyes, perked ears, a swinging tail
@@ -2773,7 +2786,7 @@ class Window(Adw.ApplicationWindow):
         badges.connect("activate", lambda *_: self._show_badges())
         self.add_action(badges)
         for name, cb in (("byte-tip", lambda: self._byte_says("tip")), ("byte-joke", lambda: self._byte_says("joke")),
-                         ("byte-nap", lambda: self.cat.wake() if self.cat.asleep() else self.cat.nap()),
+                         ("byte-nap", lambda: self.cat.nap()), ("byte-wake", lambda: self.cat.wake()),
                          ("byte-hide", self._hide_byte)):
             a = Gio.SimpleAction.new(name, None)
             a.connect("activate", lambda *_a, cb=cb: cb())
@@ -3418,7 +3431,7 @@ class Window(Adw.ApplicationWindow):
         talk.append("Tell me a tip", "win.byte-tip")
         talk.append("Tell me a joke", "win.byte-joke")
         talk.append("Badges…", "win.badges")
-        how.append("Wake up" if self.cat.asleep() else "Take a nap", "win.byte-nap")
+        how.append(*(("Wake up", "win.byte-wake") if self.cat.asleep() else ("Take a nap", "win.byte-nap")))
         how.append("Stay here", "win.byte-stay")
         how.append("Hide Byte", "win.byte-hide")
         menu.append_section(None, talk)
@@ -3705,6 +3718,7 @@ class Window(Adw.ApplicationWindow):
         act.set_state(value)
         self.mode = value.get_string()
         save_mode(self.mode)
+        self._open_tags, self._watch_skip = set(), 0   # ask kitty afresh before marking rows again
         modes = self._stats().get("modes", [])
         if self.mode not in modes:
             self._set_stat("modes", modes + [self.mode])

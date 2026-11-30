@@ -40,8 +40,10 @@ kitty @ --to unix:@claude-launcher-kitty launch --type=tab --cwd <folder> bash -
   not the ID itself). If that tab is still there, ▶ switches to it instead of opening a second copy,
   and Byte says so. **Add 3 to kitty**, **Add all to kitty** and start at login skip it too. Once
   the agent exits the mark is cleared, so the next ▶ resumes it again. While it's open, its row
-  says **● Open in kitty** and its ▶ tooltip says it switches to the tab (the window checks every
-  2 seconds, with the same read-only `kitty @ ls` Byte uses, even with Byte's watching off). Entries without a session ID
+  says **● Open in kitty** and its ▶ tooltip says it switches to the tab. The window checks every
+  2 seconds while the launcher's kitty window answers (about every 10 seconds while it doesn't, so a
+  mark can take a few seconds to show up after kitty starts), with the same read-only `kitty @ ls`
+  Byte uses, even with Byte's watching off. Entries without a session ID
   (a new session, *Terminal only*, *Run a command*) always get a new tab. Tabs opened before this
   change aren't marked.
 - Tabs get no fixed title, so each agent's own live title shows on its tab. Claude Code is given the
