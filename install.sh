@@ -64,15 +64,17 @@ APPS="$HOME/.local/share/applications"
 DESK="$APPS/net.vyechi.TerminalLauncher.desktop"
 OLD_DESK="$APPS/net.vyechi.ClaudeLauncher.desktop"            # from before the rename
 AUTOSTART="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/net.vyechi.TerminalLauncher.desktop"
+METAINFO="$HOME/.local/share/metainfo/net.vyechi.TerminalLauncher.metainfo.xml"
 
 if [ "${1:-install}" = remove ]; then
-  rm -f "$DESK" "$AUTOSTART"
+  rm -f "$DESK" "$AUTOSTART" "$METAINFO"
   update-desktop-database "$APPS" 2>/dev/null || true
-  echo "Removed the menu and start-at-login entries (your list in ~/.config/terminal-launcher is kept)."
+  echo "Removed the menu, start-at-login and metainfo entries (your list in ~/.config/terminal-launcher is kept)."
   exit 0
 fi
 chmod +x "$HERE/terminal-launcher.py"
-mkdir -p "$APPS"
+mkdir -p "$APPS" "$(dirname "$METAINFO")"
+cp "$HERE/assets/net.vyechi.TerminalLauncher.metainfo.xml" "$METAINFO"
 # The script's path as one Exec argument and the icon's path, escaped, so a folder with $, %, " or \
 # in its name works
 { read -r EXEC_ARG; read -r ICON; } < <(python3 - "$HERE/terminal-launcher.py" "$HERE/assets/terminal-launcher.svg" << 'PY'
