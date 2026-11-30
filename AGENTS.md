@@ -20,6 +20,7 @@ any Linux desktop with GTK 4 and libadwaita 1.4+, and on macOS with Homebrew's G
 | `README.md` | user docs; keep it in step with any change users can see |
 | `docs/wiki/` | the GitHub wiki's pages (a line in `Whats-New.md` for user-visible changes) |
 | `docs/images/` | README screenshots and GIFs, made from a made-up list (`tools/`) |
+| `tools/byte_mcp.py` | an MCP server (stdio, standard library only) that drives Byte in the real app on a hidden display; `--self-test` runs every interaction |
 | `.github/` | the Gauntlet (CI), Dependabot, issue forms, PR template, funding, code owners |
 | `.coderabbit.yaml` | CodeRabbit's review settings for pull requests on GitHub |
 | `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `LICENSE` (MIT) | community files |
@@ -144,6 +145,12 @@ desktop-file-validate $T/cfg/autostart/net.vyechi.TerminalLauncher.desktop   # a
 - Check each **Open in** mode (`settings.json`: `{"open_mode": "kitty" | "tabs" | "windows"}`) with
   `--dry-run`. In kitty mode the dry-run still asks the live kitty window (`kitty @ ls`, read-only)
   whether it exists.
+- **Byte's interactions** (poke, its buttons, the right-click menu, nap and wake, drag, the door, star,
+  ta-da, hide and show): `python3 tools/byte_mcp.py --self-test` runs all of them with real pointer and
+  keyboard input on a hidden Xvfb display (24 checks, about a minute; needs Xvfb, dbus-run-session and
+  ffmpeg, like `tools/capture_media.py`). Registered as an MCP server (`claude mcp add byte -- python3
+  tools/byte_mcp.py`), an agent can poke and inspect Byte step by step (`byte_state`, `byte_poke`,
+  `byte_menu`, `byte_screenshot`, ...). Add a check there with every new Byte interaction.
 - UI changes: build `Window` and `EditDialog` in a script without calling `present()`, or run the
   app with the throwaway `XDG_CONFIG_HOME`. Don't take the mouse while the user is at the PC.
   A throwaway config folder gets an app id, and so a window, of its own (`app_id`), so it never

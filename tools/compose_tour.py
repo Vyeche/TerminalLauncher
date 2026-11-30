@@ -51,6 +51,7 @@ SOUND_PEAK_DB = -3.0     # the loudest app sound's sample peak in the mix (dBFS)
 BED_LUFS = -26.0         # the music bed alone, integrated (aim: -28 to -24)
 DUCK_DB = 5.0            # how far the bed dips around each sound
 CEILING_DB = -1.5        # the mix's true peak stays under this (dBTP); AAC adds a little
+CLICK_DB = -24.0         # a mouse click's peak, under the loudest app sound's (dB): heard, not loud
 
 # Layout (px). YouTube draws its buttons along the right edge and the title over the bottom fifth,
 # so the window stays inside APP_BOX (scaled to fit, centered): its cat bar ends near y 1540.
@@ -323,6 +324,20 @@ def duck_envelope(n, times, depth_db):
     return 1 - (1 - 10 ** (-depth_db / 20)) * d
 
 
+def click_sound(down=True):
+    """A soft mouse click, made here: a short bright tick over a tiny low knock (press), or a
+    lighter, higher tick (release)."""
+    n = int(0.03 * RATE)
+    t = np.arange(n) / RATE
+    rng = np.random.default_rng(7 if down else 8)
+    tick = rng.standard_normal(n) * np.exp(-t / 0.0025)
+    tick = np.convolve(tick, np.ones(3) / 3, mode="same")          # take the hiss off the top
+    knock = np.sin(2 * math.pi * (1700 if down else 2300) * t) * np.exp(-t / 0.006)
+    x = 0.6 * tick + 0.5 * knock * (1.0 if down else 0.6)
+    x /= np.abs(x).max()
+    return np.stack([x, x], axis=1)
+
+
 def rms_db(x):
     return 20 * math.log10(max(1e-9, float(np.sqrt(np.mean(x ** 2)))))
 
@@ -342,7 +357,20 @@ def mix(take, work, total, music=True):
     snd = snd[:n]
     peak = np.abs(snd).max() or 1.0
     snd *= 10 ** (SOUND_PEAK_DB / 20) / peak
-    report = [f"{len(take.sounds)} sounds: " + ", ".join(f"{s['name']}@{s['t']:.2f}" for s in take.sounds)]
+    clicks = []                                  # the mouse: a press and a release for each click,
+    for e in take.meta["events"]:               # and for the start and end of each drag
+        if e["kind"] == "click":
+            clicks += [(e["t"], True), (e["t"] + 0.06, False)]
+        elif e["kind"] == "drag":
+            clicks += [(e["t"], True)] + ([(e["release"], False)] if e.get("release") else [])
+    g = 10 ** ((SOUND_PEAK_DB + CLICK_DB) / 20)
+    for at, down in clicks:
+        x = click_sound(down) * g * (1.0 if down else 0.7)
+        i = int(round(at * RATE))
+        if 0 <= i < n:
+            snd[i:i + len(x)] += x[: n - i]
+    report = [f"{len(take.sounds)} sounds: " + ", ".join(f"{s['name']}@{s['t']:.2f}" for s in take.sounds),
+              f"{len(clicks)} mouse clicks (press and release) at {CLICK_DB:.0f} dB under the app sounds"]
     bed = np.zeros_like(snd)
     if music:
         import music as bedmusic                 # tools/music.py
