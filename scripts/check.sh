@@ -26,8 +26,6 @@ mkdir -p "$HOME/Projects/web site" "$CFG" "$T/bin"
 for t in kitty cosmic-term gnome-terminal; do printf '#!/bin/sh\nexit 1\n' > "$T/bin/$t"; chmod +x "$T/bin/$t"; done
 # Stub sound players: they write down what they were asked to play instead of making a noise.
 for p in pw-play paplay aplay; do printf '#!/bin/sh\necho "%s $*" >> "%s/played.log"\n' "$p" "$T" > "$T/bin/$p"; chmod +x "$T/bin/$p"; done
-# Stub claude: a help text with --name (so every machine gives the same launch lines); never a session.
-printf '#!/bin/sh\necho "  -n, --name <name>  Set a display name for this session"\n' > "$T/bin/claude"; chmod +x "$T/bin/claude"
 export PATH="$T/bin:$PATH" TL_PLAYED="$T/played.log"
 unset WAYLAND_DISPLAY
 
@@ -269,7 +267,7 @@ for cmd in ("echo hi;", "echo hi &", "echo hi # say hi", "echo 'x \"y\"' && echo
                          capture_output=True, text=True, timeout=10)
     assert "hi" in out.stdout and "[Command finished" in out.stdout, (cmd, out.stdout, out.stderr)
 EOF
-python3 - "$APP" "$T" <<'EOF' && ok "Claude gets the entry's name (--name), quoted, only when it knows the flag" || bad "Claude --name"
+python3 - "$APP" "$T" <<'EOF' && ok "Claude gets the entry's name (--name), quoted, only when its claude knows the flag" || bad "Claude --name"
 import importlib.util, os, subprocess, sys
 spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tl)
@@ -279,7 +277,6 @@ def claude(help_text):   # a claude that prints its help, or else the arguments 
     with open(os.path.join(fake, "claude"), "w") as f:
         f.write(f'#!/bin/sh\nif [ "$1" = --help ]; then echo "{help_text}"; else printf "[%s]" "$@"; echo; fi\n')
     os.chmod(os.path.join(fake, "claude"), 0o755)
-    tl.claude_takes_name.cache_clear()
 os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
 def run(entry):
     return subprocess.run(["bash", "-c", tl._inner(entry)], capture_output=True, text=True, timeout=10).stdout
@@ -288,11 +285,11 @@ assert "[--name][Real Estate]" in run({"kind": "claude", "name": " Real Estate "
 assert "[--resume][abc][--name][It's \"odd\" $HOME]" in run({"kind": "claude", "name": "It's \"odd\" $HOME", "session": "abc"})
 assert "--name" not in tl._inner({"kind": "claude", "name": ""}) + tl._inner({"kind": "claude"})
 assert "--name" not in tl._inner({"kind": "omp", "name": "x"}) + tl._inner({"kind": "opencode", "name": "x"})
-assert "--name" in tl._inner({"kind": "aider", "name": "x"})   # an unknown type runs Claude
+assert "[--name]" in run({"kind": "aider", "name": "x"})
 claude("  -r, --resume")   # an older Claude without --name: left out, so it doesn't refuse to start
-assert "--name" not in tl._inner({"kind": "claude", "name": "x"})
-os.environ["PATH"] = "/nonexistent"; tl.claude_takes_name.cache_clear()
-assert "--name" not in tl._inner({"kind": "claude", "name": "x"})
+out = run({"kind": "claude", "name": "x", "session": "abc"})
+assert "[--resume][abc]" in out and "--name" not in out, out
+assert "--name" not in run({"kind": "claude", "name": "x"})
 EOF
 python3 - "$APP" <<'EOF' && ok "relative folders aren't opened; an unstartable terminal is an error, not a crash" || bad "folders and spawn errors"
 import importlib.util, os, sys, tempfile

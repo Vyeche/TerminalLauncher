@@ -32,9 +32,13 @@ for the shell, so it's passed exactly as typed.
 
 A Claude Code entry with a **Name** also passes it to Claude, as `claude --name 'Real Estate'` (or
 `claude --resume <ID> --name 'Real Estate'`). Claude shows that name in its prompt box, in its
-`/resume` list and as the terminal's title, so the tab says what the list says. It's left out if
-your Claude Code is too old to know `--name` (the launcher checks `claude --help` once), and for
-omp and opencode.
+`/resume` list and as the terminal's title, so the tab says what the list says. An older Claude Code
+would refuse `--name`, so the command first asks `claude --help` whether it knows it:
+```bash
+if claude --help 2>/dev/null | grep -qF -e '--name <'; then claude --name 'Real Estate'; else claude; fi; echo; …
+```
+Without `--name`, Claude sets the title itself (*Claude Code*, or the session's own name). omp and
+opencode don't get the name.
 
 For *Run a command*:
 ```bash
@@ -80,7 +84,8 @@ The picker is only for Claude Code. For omp and opencode, copy the ID from the a
 
 ## Name and folder
 - **Name** is what the list shows. Left empty, the folder's name is used. For a Claude Code
-  session it's also the session's name in Claude, and so its tab's title (see above).
+  session it's also the session's name in Claude, and so its tab's title, if your Claude Code knows
+  `--name` (see above).
 - **Folder** is where the terminal starts. `~` means your home folder. A folder that doesn't exist is
   allowed (you can save it and create the folder later); until it exists the row is red and its **▶**
   is grayed out.

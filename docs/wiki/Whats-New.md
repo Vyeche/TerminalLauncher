@@ -6,7 +6,7 @@ launcher (see [Installing](Installing#updating)).
 ## 2026-11-29
 - **A Claude Code tab now shows the entry's name.** The launcher passes the name to Claude
   (`claude --name …`), so a tab says *Real Estate* rather than *Claude Code*. Claude also shows the
-  name in its prompt box and `/resume` list. Older Claude Code versions without `--name` start as before.
+  name in its prompt box and `/resume` list. An older Claude Code without `--name` starts as before, with its own title.
 - Byte's words are easier to read: it doesn't wander off on its own while its speech bubble is
   showing, and when it does walk (over to a row, or out of the pointer's way), the bubble stays still
   until it gets there.
