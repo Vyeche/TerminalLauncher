@@ -48,7 +48,9 @@ class Session:
     def __init__(self):
         self.r = None
         self.work = None
-        self.mark = time.time()
+        self.opts = {"mode": "kitty", "dark": False}   # the last start's settings: a restart keeps them
+        self.restarted = None      # set when the app had quit and was started again (said in the next report)
+        self.seen = {"sounds": 0, "moves": 0}         # how much of each log the reports have shown
 
     def rig(self):
         if self.r is None:
@@ -58,14 +60,19 @@ class Session:
 
     def start(self, mode="kitty", dark=False):
         r = self.rig()
+        self.opts = {"mode": mode, "dark": dark}
         # Polyglot and First star count as earned, so starring a row shows Byte's snuggle, not a badge
         r.start(cm.SESSIONS[:7], mode=mode, dark=dark, settings={"badges": cm.badges("polyglot", "first-star")})
-        self.mark = time.time()
+        self.seen = {"sounds": 0, "moves": 0}          # Rig.start begins both logs afresh
         return self.report("started")
 
     def need(self):
+        """The running app; if it has quit, start it again with the same settings (and say so)."""
         if self.r is None or self.r.app is None or self.r.app.poll() is not None:
-            self.start()
+            was_running = self.r is not None and self.r.app is not None
+            self.start(**self.opts)
+            if was_running:
+                self.restarted = dict(self.opts)
         return self.r
 
     def close(self):
@@ -81,12 +88,18 @@ class Session:
         return st
 
     def report(self, what):
-        """Byte's state, and the sounds and moves since the last report."""
+        """Byte's state, and the sounds and moves no report has shown yet. Each log has its own
+        position, moved on only after it was read, so nothing is shown twice or lost."""
         r = self.r
-        since, self.mark = self.mark, time.time()
-        return {"did": what, "byte": self.state(),
-                "sounds": [n for t, n in r.sounds() if t >= since],
-                "moves": [m for t, m in r.cat_moves() if t >= since and m != "blink"]}
+        out = {"did": what, "byte": self.state()}
+        for key, read in (("sounds", lambda: [n for _t, n in r.sounds()]),
+                          ("moves", lambda: [m for _t, m in r.cat_moves()])):
+            items = read()
+            new, self.seen[key] = items[self.seen[key]:], len(items)
+            out[key] = [m for m in new if m != "blink"] if key == "moves" else new
+        if self.restarted:
+            out["restarted"], self.restarted = self.restarted, None
+        return out
 
     # ---------- the interactions ----------
     def poke(self, times=1):
@@ -208,66 +221,83 @@ class Session:
                 time.sleep(0.15)
             return self.state()
 
-        self.start()
-        a = self.poke()
-        check("poke: it asks what it can do, with buttons", a["byte"]["asking"] and "What can I do" in a["byte"]["says"], a)
-        check("poke: giggle", "giggle" in a["sounds"], a["sounds"])
-        check("poke: wobble", "wobble" in a["moves"], a["moves"])
-        a = self.answer("A joke")
-        check("A joke: it answers and stops asking", not a["byte"]["asking"] and "chatter" in a["sounds"], a)
-        time.sleep(6.5)                                  # (the earlier poke no longer counts)
-        a = self.poke(3)
-        check("three pokes in a row: a giggle fit or a frown",
-              "cuddle" in a["sounds"] or "love" in a["moves"] or "angry" in a["moves"], a)
-        time.sleep(1.5)
+        @contextlib.contextmanager
+        def step(title):
+            """One group of interactions: if one of them can't be done, that's a failed check and
+            the next group still runs (on a fresh app if this one quit)."""
+            try:
+                yield
+            except (Exception, SystemExit) as ex:       # capture_media.py stops with sys.exit
+                checks.append({"check": f"{title}: couldn't finish", "ok": False,
+                               "detail": f"{type(ex).__name__}: {ex}"})
+                with contextlib.suppress(BaseException):
+                    self.r.X.key("Escape")           # close a menu or question it left open
 
-        a = self.right_click()
-        want = ["Tell me a tip", "Tell me a joke", "Badges…", "Take a nap", "Stay here", "Hide Byte"]
-        check("right-click: its menu, with every item", all(w in a["menu"] for w in want), a["menu"])
-        check("right-click: it stays put while the menu is open", a["byte"]["menu_open"], a["byte"])
-        a = self.menu("Tell me a tip")
-        check("Tell me a tip: a tip", a["byte"]["says"].startswith("Did you know") or "chatter" in a["sounds"], a)
-        a = self.menu("Take a nap")
-        st = until(lambda s: s["asleep"])
-        check("Take a nap: it sleeps", st["asleep"], st)
-        a = self.poke()
-        st = until(lambda s: not s["asleep"])
-        check("a poke wakes it", not st["asleep"], st)
-        check("waking: a big stretch", "stretch" in a["moves"], a["moves"])
-        a = self.menu("Stay here")
-        check("Stay here: on", a["byte"]["stay"], a["byte"])
-        a = self.menu("Stay here")
-        check("Stay here: off again", not a["byte"]["stay"], a["byte"])
-
-        mx, my = cm.margin_spot(self.r, "right", rise=200)          # its top-left in the right margin
-        size = self.r.cat_state()["area"][2]
-        a = self.drag(mx + size / 2, my + size / 2)
-        check("drag: picked up ('ooo?')", "curious" in a["sounds"], a["sounds"])
-        check("drag: it stays where it was dropped (margin or peeking)", a["byte"]["spot"] in ("margin", "peek"), a["byte"])
-
-        self.command("wander", kind="outside", side="right")
-        st = until(lambda s: s["door"] == "out", 10)
-        check("leaving: its door opens", st["door"] == "out", st)
-        st = until(lambda s: s["gone"] and not s["door"], 8)
-        check("through the door: gone", st["gone"], st)
-        self.command("come_back", side="left")
-        st = until(lambda s: s["door"] == "in", 3)
-        check("coming back: a door on the other side", st["door"] == "in", st)
-        st = until(lambda s: not s["gone"] and not s["door"], 8)
-        check("back in, on the floor", not st["gone"] and st["spot"] == "floor", st)
-
-        a = self.row("Docs site", "star")
-        check("star a row: the star sound and a snuggle", "star" in a["sounds"] and "snuggle" in a["moves"], a)
-        a = self.keys("ctrl+shift+Return")
-        check("Open favorites (Ctrl+Shift+Enter): ta-da", "tada" in a["moves"] and "open" in a["sounds"], a)
-        a = self.row("Mobile app", "play")
-        check("▶ on a row: open sound and a wave", "open" in a["sounds"] and "wave" in a["moves"], a)
-
-        a = self.menu("Hide Byte")
-        check("Hide Byte: hidden", not a["byte"]["visible"], a["byte"])
-        a = self.toggle_byte()
-        check("☰ → Byte: back", a["byte"]["visible"], a["byte"])
-        self.r.stop()
+        try:
+            self.start(**self.opts)
+            with step('poke, its buttons, a giggle fit'):
+                a = self.poke()
+                check("poke: it asks what it can do, with buttons", a["byte"]["asking"] and "What can I do" in a["byte"]["says"], a)
+                check("poke: giggle", "giggle" in a["sounds"], a["sounds"])
+                check("poke: wobble", "wobble" in a["moves"], a["moves"])
+                a = self.answer("A joke")
+                check("A joke: it answers and stops asking", not a["byte"]["asking"] and "chatter" in a["sounds"], a)
+                time.sleep(6.5)                                  # (the earlier poke no longer counts)
+                a = self.poke(3)
+                check("three pokes in a row: a giggle fit or a frown",
+                      "cuddle" in a["sounds"] or "love" in a["moves"] or "angry" in a["moves"], a)
+                time.sleep(1.5)
+            with step('the right-click menu, nap and Stay here'):
+                a = self.right_click()
+                want = ["Tell me a tip", "Tell me a joke", "Badges…", "Take a nap", "Stay here", "Hide Byte"]
+                check("right-click: its menu, with every item", all(w in a["menu"] for w in want), a["menu"])
+                check("right-click: it stays put while the menu is open", a["byte"]["menu_open"], a["byte"])
+                a = self.menu("Tell me a tip")
+                check("Tell me a tip: a tip", a["byte"]["says"].startswith("Did you know") or "chatter" in a["sounds"], a)
+                a = self.menu("Take a nap")
+                st = until(lambda s: s["asleep"])
+                check("Take a nap: it sleeps", st["asleep"], st)
+                a = self.poke()
+                st = until(lambda s: not s["asleep"])
+                check("a poke wakes it", not st["asleep"], st)
+                check("waking: a big stretch", "stretch" in a["moves"], a["moves"])
+                a = self.menu("Stay here")
+                check("Stay here: on", a["byte"]["stay"], a["byte"])
+                a = self.menu("Stay here")
+                check("Stay here: off again", not a["byte"]["stay"], a["byte"])
+            with step('picking it up'):
+                self.need()                                      # (running again if an earlier step left it closed)
+                mx, my = cm.margin_spot(self.r, "right", rise=200)          # its top-left in the right margin
+                size = self.r.cat_state()["area"][2]
+                a = self.drag(mx + size / 2, my + size / 2)
+                check("drag: picked up ('ooo?')", "curious" in a["sounds"], a["sounds"])
+                check("drag: it stays where it was dropped (margin or peeking)", a["byte"]["spot"] in ("margin", "peek"), a["byte"])
+            with step('its door'):
+                self.command("wander", kind="outside", side="right")
+                st = until(lambda s: s["door"] == "out", 10)
+                check("leaving: its door opens", st["door"] == "out", st)
+                st = until(lambda s: s["gone"] and not s["door"], 8)
+                check("through the door: gone", st["gone"], st)
+                self.command("come_back", side="left")
+                st = until(lambda s: s["door"] == "in", 3)
+                check("coming back: a door on the other side", st["door"] == "in", st)
+                st = until(lambda s: not s["gone"] and not s["door"], 8)
+                check("back in, on the floor", not st["gone"] and st["spot"] == "floor", st)
+            with step('reactions: star, ta-da, ▶'):
+                a = self.row("Docs site", "star")
+                check("star a row: the star sound and a snuggle", "star" in a["sounds"] and "snuggle" in a["moves"], a)
+                a = self.keys("ctrl+shift+Return")
+                check("Open favorites (Ctrl+Shift+Enter): ta-da", "tada" in a["moves"] and "open" in a["sounds"], a)
+                a = self.row("Mobile app", "play")
+                check("▶ on a row: open sound and a wave", "open" in a["sounds"] and "wave" in a["moves"], a)
+            with step('hide and show'):
+                a = self.menu("Hide Byte")
+                check("Hide Byte: hidden", not a["byte"]["visible"], a["byte"])
+                a = self.toggle_byte()
+                check("☰ → Byte: back", a["byte"]["visible"], a["byte"])
+        finally:
+            if self.r is not None:
+                self.r.stop()
         return {"passed": sum(c["ok"] for c in checks), "failed": sum(not c["ok"] for c in checks), "checks": checks}
 
 

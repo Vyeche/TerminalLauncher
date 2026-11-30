@@ -486,7 +486,8 @@ class Rig:
         t0 = time.time()
         released = self.X.drag(*self.p(*src), *self.p(*dst), duration=duration, hold=0.15, settle=settle)
         if events is not None:
-            events.append({"t": t0, "kind": "drag", "from": list(src), "to": list(dst), "release": released})
+            events.append({"t": t0, "kind": "drag", "from": list(src), "to": list(dst), "release": released,
+                           "press": self.X.pressed_at})
         return released
 
     def dlg(self, x, y):
@@ -1094,8 +1095,9 @@ def scene_tour(r):
 
     for e in events:
         e["t"] = round(e["t"] - start, 3)
-        if "release" in e:
-            e["release"] = round(e["release"] - start, 3)
+        for k in ("release", "press"):           # (a drag's release and its real press)
+            if k in e:
+                e[k] = round(e[k] - start, 3)
     events += [{"t": round(a - start, 3), "kind": "hold", "until": round(b - start, 3)} for a, b in r.cuts]
     events.sort(key=lambda e: e["t"])
     with open(os.path.join(r.work, "tour.json"), "w") as f:
