@@ -887,6 +887,28 @@ def pet(r, events=None, t=0.45):
     return when
 
 
+def right_click(r, x, y, events=None, t=0.4):
+    """Right-click at (x, y) (logical px); recorded as a click, like a left one."""
+    r.glide(x, y, t)
+    time.sleep(0.06)
+    when = time.time()
+    if events is not None:
+        events.append({"t": when, "kind": "click", "x": x, "y": y, "button": 3})
+    r.X.button(True, 3)
+    time.sleep(0.06)
+    r.X.button(False, 3)
+    return when
+
+
+def shortcut(r, combo, label, events=None):
+    """Press a keyboard shortcut; the video shows `label` as a keycap."""
+    when = time.time()
+    if events is not None:
+        events.append({"t": when, "kind": "keys", "keys": label})
+    r.X.key(combo)
+    return when
+
+
 def margin_spot(r, side="right", rise=200):
     """A place in the empty margin beside the list, `rise` px above the floor, in Byte's own (stage)
     coordinates: the x the app's cat_spot() would choose there."""
@@ -987,6 +1009,26 @@ def scene_tour(r):
     r.glide(*r.park(), t=0.3)
     time.sleep(0.9)
 
+    beat("Right-click it|for its menu")
+    cx, cy = r.cat()
+    right_click(r, cx, cy, events, t=0.4)
+    time.sleep(0.9)
+    nx, ny = r.at(text="Take a nap", pop=True)
+    r.click(nx, ny, t=0.4, events=events)            # it settles down to rest, z z z
+    r.glide(*r.park(), t=0.3)
+    time.sleep(2.4)
+    beat("Poke it awake:|a big stretch")
+    pet(r, events, t=0.4)                            # a poke ends the nap: it stretches
+    time.sleep(2.4)
+
+    beat("It comes and goes|by its own little door")
+    r.cat_cmd("wander", kind="outside", side="right")    # walks over, a door pops up, it steps in
+    r.wait_cat(timeout=15)
+    time.sleep(0.6)
+    r.cat_cmd("come_back", side="left")              # and back out of one on the other side
+    r.wait_cat(timeout=15)
+    time.sleep(0.6)
+
     beat("★ Star your favorites")
     when = star(r, "Docs site", events, t=0.6)      # Byte walks over to it
     expect("star", when)
@@ -1017,6 +1059,10 @@ def scene_tour(r):
         time.sleep(0.5)
     expect("badge", time.time() - 0.4)               # Byte: "New badge: Explorer!" (roughly)
     time.sleep(0.9)
+
+    beat("Open your favorites:|ta-da!")
+    expect("open", shortcut(r, "ctrl+shift+Return", "Ctrl+Shift+Enter", events))   # arms up, chest out
+    time.sleep(2.6)
 
     beat("Add one in seconds")
     add_terminal(r, events, autostart=True, beat=lambda: beat("Start it when you log in"), typing=0.5)
@@ -1056,8 +1102,8 @@ def scene_tour(r):
         json.dump({"video": "tour.mkv", "scale": 2, "window": [WIN_W, WIN_H], "events": events}, f, indent=1)
     secs = duration(mkv)
     log(f"wrote {mkv} ({secs:.1f} s) and tour.json; saved order: {[s['name'] for s in final]}")
-    if not 35 <= secs + 3.6 <= 50:               # compose_tour.py adds a 3.6 s end card
-        log(f"WARNING: with the end card the video would be {secs + 3.6:.1f} s; aim for 35-50 s")
+    if not 35 <= secs + 3.6 <= 90:               # compose_tour.py adds a 3.6 s end card
+        log(f"WARNING: with the end card the video would be {secs + 3.6:.1f} s; aim for 35-90 s")
 
 
 SCENES = {"probe": scene_probe, "stills": scene_stills, "drag": scene_drag, "tick": scene_tick,

@@ -200,11 +200,25 @@ def _layout():
                 cat = {"spot": c.spot, "x": round(c.x, 1), "y": round(c.y, 1), "walking": bool(c.target or getattr(c, "door", None)),
                        "facing": c.facing, "area": box(c.area), "bubble": box(c.bubble),
                        "bubble_shown": c.bubble.get_visible() and not c.bubble.has_css_class("faded"),
-                       "says": c.label.get_label(), "stage": [c.size()[0], c.size()[1]]}
+                       "says": c.label.get_label(), "stage": [c.size()[0], c.size()[1]],
+                       "visible": c.get_visible(), "asleep": c.asleep(), "asking": c.asking,
+                       "held": c.held, "gone": getattr(c, "gone", False),
+                       "door": (getattr(c, "door", None) or {}).get("way"),
+                       "menu_open": getattr(c, "menu_open", False), "stay": getattr(c, "stay", False),
+                       "rest": getattr(c, "rest", None),
+                       "choices": [b.get_label() for b in _children(c.choices)] if c.asking else []}
     tmp = LAYOUT + ".tmp"
     with open(tmp, "w") as f:
         json.dump({"t": time.time(), "widgets": out, "cat": cat}, f)
     os.replace(tmp, LAYOUT)
+
+
+def _children(w):
+    out, c = [], w.get_first_child()
+    while c:
+        out.append(c)
+        c = c.get_next_sibling()
+    return out
 
 
 def _cat():
