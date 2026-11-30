@@ -41,6 +41,8 @@ Code's own history (`~/.claude/projects`).
 - **My kitty window**: as tabs in one kitty window that the launcher starts with remote control on a
   private socket (`unix:@claude-launcher-kitty`). Later launches add tabs to that same window. Your
   normal kitty settings aren't changed. Prefers the official kitty build in `~/.local/kitty.app`.
+  A saved session that's already running there isn't opened twice: its row says **● Open in kitty**,
+  and ▶ switches to its tab (tabs opened by an older version of the launcher aren't recognized).
 - **One new window**: one GNOME Terminal window with a tab for each.
 - **Separate windows**: each in its own COSMIC Terminal window (falls back to GNOME Terminal, then
   `x-terminal-emulator`).
@@ -99,11 +101,13 @@ Small things that make it nicer to use and teach it as you go, all quiet and eas
 tips back. Sounds also stay off when your desktop's own event sounds are off.
 
 ### Byte, the launcher's buddy
-Byte is a soft marshmallow buddy with big eyes and no mouth, who lives in the window. You never
+Byte is a soft marshmallow buddy (a round dome of a head, little mitten arms, a soft pear-shaped
+body, big eyes and no mouth), drawn from the owner's own pencil sketch, who lives in the window. You never
 have to look after it; it just keeps you company:
 - It **walks around**: along the bottom of the window, up into the empty space beside the list, over
   to the row you just starred or opened, and it **peeks in** from the window's edges. Now and then it
-  **goes outside** for a while ("Going out for a stretch.") and comes back from the other side. It
+  **goes out by its little door** ("Going out for a stretch.": a door pops up, it steps in, the door
+  sinks away) and comes back by another on the other side. It
   walks along the floor and climbs the edges, so it never walks across your list. Rest the pointer on
   it and it makes room; while you drag a row it lets the drop through.
 - It can **step outside the window**: turn on **☰ → Byte can leave the window** and the launcher gets
@@ -115,8 +119,9 @@ have to look after it; it just keeps you company:
   you open your favorites, strong red cheeks when it's super happy, sparkles all around when it's
   super excited (a badge), white scared eyes when a command fails, and a frown with its arms down if
   you keep poking it. It also waves, gestures while it talks, kicks its legs when you carry it, and
-  squashes and stretches when it hops. It **blinks, winks** and looks around, its **eyes follow your mouse**, and it **naps**
-  late at night.
+  squashes and stretches when it hops. It **blinks, winks** and looks around, has a big **stretch**
+  or **scratches its head** now and then, its **eyes follow your mouse**, and late at night it
+  **rests** (melted flat or lying on its side) and stretches when it wakes up.
 - What it says shows in a **speech bubble** next to it that pops up, types itself out and fades
   after a few seconds. On the floor, the bubble sits beside it, so it never covers your list.
 - It **says something** now and then: good morning with today's date, a **word of the day** (a
@@ -124,10 +129,12 @@ have to look after it; it just keeps you company:
 - **Poke it** (click) and it wobbles, giggles and asks "What can I do for you?" with buttons:
   **[A tip] [A joke] [My badges]** (it chatters as it answers). Poke it three times in a row and it
   has a giggle fit with heart eyes. The × closes the question.
+- **Right-click it** for its menu: a tip, a joke, your badges, **Take a nap** (or **Wake up**),
+  **Stay here** (no wandering off on its own) and **Hide Byte**.
 - **Pick it up**: drag it somewhere else ("Wheee!", with a curious "ooo?"). Let go beside the list and it sits there, at the
   window's edge it hangs and peeks, outside the window it sits beside it, anywhere else it drops to
   the floor. It stays put for a while.
-- It **reacts** when you do things: a hop and a blush for a new favorite, a wave when something
+- It **reacts** when you do things: a happy snuggle for a new favorite, a wave when something
   opens, a nod when a dragged row lands. The tips above come from Byte, too.
 - **It watches your kitty tabs** (in **My kitty window** mode) and comments: a long build or test
   starting and finishing (with how long it took), a command that failed (and its exit code), a typo
@@ -139,7 +146,7 @@ have to look after it; it just keeps you company:
   Earning one plays a small sparkle and Byte cheers. **☰ → Badges…** shows what you've found and
   hints at the rest (Byte's tooltip shows the count).
 
-![Byte walks along the bottom of the window, climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "I'll be right back." and walks out of the right edge, then comes back in from the left](docs/images/gifs/cat.gif)
+![Byte walks along the bottom of the window and climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "Back in a bit.", walks to the right, and goes out by a little door that pops up and sinks away; then a door pops up on the left and it walks back in](docs/images/gifs/cat.gif)
 
 ![The Badges window: 5 of 12 found, earned badges with their dates, the rest locked with how to earn them](docs/images/badges.png)
 

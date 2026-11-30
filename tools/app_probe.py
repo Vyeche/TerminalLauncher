@@ -197,7 +197,7 @@ def _layout():
                     sx, sy = win.get_surface_transform()
                     return [round(sx + r.get_x(), 1), round(sy + r.get_y(), 1),
                             round(r.get_width(), 1), round(r.get_height(), 1)] if ok else None
-                cat = {"spot": c.spot, "x": round(c.x, 1), "y": round(c.y, 1), "walking": bool(c.target),
+                cat = {"spot": c.spot, "x": round(c.x, 1), "y": round(c.y, 1), "walking": bool(c.target or getattr(c, "door", None)),
                        "facing": c.facing, "area": box(c.area), "bubble": box(c.bubble),
                        "bubble_shown": c.bubble.get_visible() and not c.bubble.has_css_class("faded"),
                        "says": c.label.get_label(), "stage": [c.size()[0], c.size()[1]]}
@@ -244,6 +244,10 @@ def _command(cmd):
         c.visit(rows[0])
     elif op == "go":
         c.go(float(cmd["x"]), float(cmd["y"]), cmd.get("spot", "floor"))
+    elif op == "nap":
+        c.nap()
+    elif op == "wake":
+        c.wake()
     else:
         raise RuntimeError(f"unknown op {op!r}")
     return f"{op}: spot {c.spot}, target {c.target}"

@@ -291,6 +291,50 @@ out = run({"kind": "claude", "name": "x", "session": "abc"})
 assert "[--resume][abc]" in out and "--name" not in out, out
 assert "--name" not in run({"kind": "claude", "name": "x"})
 EOF
+python3 - "$APP" "$T" <<'EOF' && ok "kitty: an open session is switched to, not opened twice; only while its agent runs" || bad "kitty switch"
+import importlib.util, json, os, shlex, subprocess, sys
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+t = sys.argv[2]; d = os.path.join(t, "home"); lsf, logf = os.path.join(t, "kitty-ls.json"), os.path.join(t, "kitty.log")
+tl.KITTY = os.path.join(t, "kitty-stub")   # answers `ls` from a file and writes down everything else
+with open(tl.KITTY, "w") as f:
+    f.write(f'#!/bin/sh\nfor a; do [ "$a" = ls ] && exec cat {shlex.quote(lsf)}; done\necho "$*" >> {shlex.quote(logf)}\n')
+os.chmod(tl.KITTY, 0o755)
+A = {"name": "A", "folder": d, "kind": "claude", "session": "sess-1"}
+A2 = {"name": "A again", "folder": d, "kind": "claude", "session": " sess-1 "}
+B = {"name": "B", "folder": d, "kind": "terminal"}
+tag = tl.session_tag(A)
+assert tag and "sess-1" not in tag and tl.session_tag(A2) == tag and tl.session_tag(dict(A, kind="omp")) != tag
+assert tl.session_tag(B) is None and tl.session_tag({"kind": "claude", "folder": d}) is None
+assert tl.session_tag({"kind": "command", "command": "x", "session": "sess-1"}) is None
+assert tl.kitty_tagged(None) == {} and tl.kitty_tagged([{"tabs": [{"windows": [{"id": 3}]}]}]) == {}
+def attach(entries, open_tags):
+    with open(lsf, "w") as f:
+        json.dump([{"tabs": [{"windows": [{"id": 7, "user_vars": {tl.KITTY_TAG: x}} for x in open_tags]}]}], f)
+    open(logf, "w").close(); sw = []
+    errs = tl.kitty_attach(entries, sw)
+    return errs, [e["name"] for e in sw], open(logf).read()
+errs, sw, log = attach([A], [tag])                      # open: switch to it, open nothing
+assert not errs and sw == ["A"] and "focus-window --match id:7" in log and "--type=tab" not in log, (errs, sw, log)
+errs, sw, log = attach([A, B, B], [tag])                # with others: those open, no switching
+assert not errs and sw == ["A"] and log.count("--type=tab") == 2 and "focus-window" not in log, (errs, sw, log)
+errs, sw, log = attach([A, A2], [])                     # not open: once, even if listed twice
+assert not errs and sw == [] and log.count("--type=tab") == 1 and tl.KITTY_TAG in log, (errs, sw, log)
+errs, sw, log = attach([A], [])                         # a second ▶ while its tab is still starting
+assert not errs and sw == ["A"] and "--type=tab" not in log, ("opened it twice", errs, sw, log)
+assert tl.kitty_attach([B]) == []                        # callers that don't ask for `switched`
+# the tag is there while the agent runs, and gone once it exits (the shell left over isn't the session)
+fake = os.path.join(t, "fake-agent"); os.makedirs(fake, exist_ok=True)
+with open(os.path.join(fake, "claude"), "w") as f:
+    f.write('#!/bin/sh\n[ "$1" = --help ] || echo AGENT-RAN\n')
+os.chmod(os.path.join(fake, "claude"), 0o755)
+os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]; tl.shell = lambda: "true"
+out = subprocess.run(["bash", "-c", tl._inner(A, tag)], capture_output=True, text=True, timeout=10).stdout
+import base64
+on, off = f"\x1b]1337;SetUserVar={tl.KITTY_TAG}={base64.b64encode(tag.encode()).decode()}\x07", f"\x1b]1337;SetUserVar={tl.KITTY_TAG}\x07"
+assert out.index(on) < out.index("AGENT-RAN") < out.index(off), repr(out)
+assert "1337" not in tl._inner(A) + tl._inner(B, None)   # other terminals and modes: no tag
+EOF
 python3 - "$APP" <<'EOF' && ok "relative folders aren't opened; an unstartable terminal is an error, not a crash" || bad "folders and spawn errors"
 import importlib.util, os, sys, tempfile
 spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
@@ -541,6 +585,28 @@ def act(app):
         assert len(played().splitlines()) == n, "sound played while Sounds is off"
         assert tl.load_settings()["sounds"] is False
 
+        # kitty: a session that's already open there is switched to, not opened (or counted) again
+        real_attach, w.mode = tl.kitty_attach, "kitty"
+        tl.kitty_attach = lambda entries, switched=None: (switched.extend(entries), [])[1]
+        opens = w.sessions[last].get("opens", 0)
+        w._launch(last)
+        assert "already open in kitty" in w.cat.text and w.sessions[last].get("opens", 0) == opens, w.cat.text
+        w._open_many()
+        assert "already open in kitty" in w.cat.text and w.sessions[last].get("opens", 0) == opens, w.cat.text
+        tl.kitty_attach, w.mode = real_attach, "windows"
+        # kitty mode: a row whose session is open there says so, and its ▶ says it switches to it
+        keep = dict(w.sessions[0]); w.sessions[0].update(kind="claude", session="abc")
+        tag = tl.session_tag(w.sessions[0])
+        marked = lambda k: w.rows[k].get_subtitle().startswith("● Open in kitty")
+        w._watch_apply(None, {tag: 5})                   # (not in kitty mode: not marked)
+        assert not marked(0), w.rows[0].get_subtitle()
+        w.mode = "kitty"; w._update_open_label()
+        assert marked(0) and "switch to its tab" in w.play_btns[0].get_tooltip_text(), w.rows[0].get_subtitle()
+        assert not any(marked(k) for k in range(1, len(w.rows))), "marked a row that isn't open"
+        w._watch_apply(None, None)                       # kitty window closed: no marks
+        assert not marked(0) and "Open this one now" in w.play_btns[0].get_tooltip_text()
+        w.sessions[0].clear(); w.sessions[0].update(keep); w.mode = "windows"; w._update_open_label()
+
         # The sounds themselves: short, valid and quiet
         for name in list(tl.SOUNDS) + list(tl.SOUND_MAKERS):
             with wave.open(str(tl.sound_file(name))) as f:
@@ -580,14 +646,73 @@ def act(app):
             w._pet()
         assert "curious" in w._badges() and tl.load_settings()["stats"]["pets"] == 10
         assert f"🏅 {len(w._badges())}/{len(tl.BADGES)} badges" in w.cat.tip_base, w.cat.tip_base
+        # Right-click: Byte's menu (things to ask it, a nap, stay here, hide)
+        def byte_menu():
+            w._byte_menu(20, 20)
+            m = w._byte_pop.get_menu_model()
+            return [m.get_item_link(i, "section").get_item_attribute_value(j, "label", None).get_string()
+                    for i in range(m.get_n_items()) for j in range(m.get_item_link(i, "section").get_n_items())]
+        assert byte_menu() == ["Tell me a tip", "Tell me a joke", "Badges…", "Take a nap", "Stay here", "Hide Byte"]
+        w.cat.text = ""; w.activate_action("win.byte-joke", None)
+        assert heard("chatter") and w.cat.text and not w.cat.asking, w.cat.text
+        w.cat.text = ""; w.activate_action("win.byte-tip", None); assert w.cat.text, "no tip"
+        w.activate_action("win.byte-nap", None)
+        assert w.cat.asleep() and "Wake up" in byte_menu(), "no nap"
+        w._pet(); assert not w.cat.asleep() and not w.cat.asking, "a poke didn't end the nap"
+        w.activate_action("win.byte-nap", None); w.activate_action("win.byte-wake", None)
+        assert not w.cat.asleep(), "Wake up didn't wake it"
+        w.cat.now = lambda: DT(2026, 11, 25, 23, 30)      # at night it sleeps; Wake up keeps it up a while
+        assert w.cat.asleep(); w.activate_action("win.byte-wake", None); assert not w.cat.asleep()
+        w.cat.nap(); w.cat.wake(); assert not w.cat.asleep(), "woken from a nap at night, it fell asleep again"
+        w.cat.now, w.cat.awake_until = (lambda: DT(2026, 11, 25, 12, 0)), 0.0
+        w.activate_action("win.byte-stay", None)
+        assert w.cat.stay and tl.load_settings()["cat_stay"] is True
+        spot = w.cat.spot; w.cat.visit(w.rows[0]); assert w.cat.spot == spot, "it went off to a row while staying"
+        w.activate_action("win.byte-stay", None); assert not w.cat.stay and tl.load_settings()["cat_stay"] is False
+        w.activate_action("win.byte-hide", None)
+        assert not w.cat.get_visible() and tl.load_settings()["cat"] is False, "Hide Byte didn't hide it"
+        w.lookup_action("cat").change_state(GLib.Variant("b", True)); assert w.cat.get_visible()
         # Roaming: outside and back, a reaction brings it back, a row visit, drags pass through
         import random
         w.cat.rng = random.Random(7)
+        gs = Gtk.Settings.get_default(); anim = gs.get_property("gtk-enable-animations")
+        gs.set_property("gtk-enable-animations", False)  # no animations: off the edge and back, no door
         w.cat.wander("outside", side="right")
-        assert w.cat.spot == "away" and w.cat.away_until > time.monotonic(), w.cat.spot
+        assert w.cat.spot == "away" and w.cat.away_until > time.monotonic() and not w.cat.door, w.cat.spot
         w.cat.react("hop", "hello")
         assert w.cat.spot == "floor" and w.cat.label.get_label() == "hello", (w.cat.spot, w.cat.label.get_label())
-        assert w.cat.x < w.cat.inset, "left by the right edge, so it comes back from the left (the border's, if any)"
+        gs.set_property("gtk-enable-animations", True)   # with them: out by its little door, back by another
+        w.cat.wander("outside", side="right")
+        assert w.cat.spot == "leaving" and w.cat.target, w.cat.spot
+        w.cat.react("hop", "wait"); assert w.cat.spot == "floor" and not w.cat.door, "it left while talking"
+        w.cat.wander("outside", side="right")
+        w.cat.x, w.cat.y = w.cat.path[-1] if w.cat.path else w.cat.target   # (it got there)
+        w.cat.target, w.cat.path = None, []; w.cat._door_begin("out", w.cat.x, 1)
+        d = w.cat.door
+        assert d["way"] == "out" and d["x"] > w.cat.x and w.cat.door_area.get_visible(), d
+        w.cat._door_step(d["t"] + 0.5); assert w.cat._door_look()[1] == 1.0, "the door didn't pop up"
+        w.cat._door_step(d["t"] + 1.15); p = w.cat._pose_now()
+        assert 0 < p["shade"] < 1 and p["alpha"] == 1 and w.cat.x > d["bx"], ("not going dark into it", p["shade"], w.cat.x)
+        assert p["step"] is not None, "it doesn't walk into its door, it slides"
+        w.cat._door_step(d["t"] + 1.5); assert w.cat._pose_now()["alpha"] < 1, "it doesn't fade once it's in the dark"
+        w.cat._door_step(d["t"] + 9)
+        assert w.cat.spot == "away" and w.cat.gone and not w.cat.door and not w.cat.door_area.get_visible()
+        assert w.cat._pose_now()["alpha"] == 0 and not w.cat.area.get_can_target(), "an invisible Byte took clicks"
+        w.cat.passthrough(True); w.cat.passthrough(False)   # a row drag ends while it's out
+        assert not w.cat.area.get_can_target(), "an invisible Byte took clicks after a row drag"
+        w.cat.react("hop", "hello")                      # back in by a door on the other side
+        d = w.cat.door
+        assert d and d["way"] == "in" and w.cat.spot == "arriving" and w.cat.x < w.cat.size()[0] / 2, \
+            ("left on the right, so it comes back on the left", d)
+        w.cat._door_step(d["t"] + 9)
+        assert w.cat.spot == "floor" and not w.cat.gone and w.cat.area.get_can_target() and w.cat.x == d["bx"]
+        assert w.cat.label.get_label() == "hello"
+        # resting and waking: it melts or lies down when asleep, and stretches when it wakes up
+        w.cat.nap(); assert w.cat.rest in ("melt", "lie") and w.cat.was_asleep
+        w.cat.anims = []; w.cat.slept_at = time.monotonic() - 5
+        assert w.cat._pose_now()[w.cat.rest] == 1.0, "not resting"
+        w.cat.wake(); assert any(a[2] == "stretch" for a in w.cat.anims), "no stretch on waking"
+        gs.set_property("gtk-enable-animations", anim)
         w.cat.visit(w.rows[0])
         assert w.cat.spot == "row", w.cat.spot
         w.cat.on_scroll(); assert w.cat.spot == "floor", "a scroll left it beside a row"

@@ -4,6 +4,23 @@ Changes you'd notice, newest first. To get them: `git pull` in your clone, then 
 launcher (see [Installing](Installing#updating)).
 
 ## 2026-11-29
+- **Byte is redrawn from the owner's pencil sketch:** a soft dome of a head on sloping shoulders,
+  little mitten arms, a soft pear-shaped body, two short legs under a round scoop, and a line that's
+  heavier down the sides. Its head tips a little as it moves, and its chest sways out to the side when
+  it says ta-da. It also walks with real little steps (a bounce and a waddle, a bit slower), crouches
+  before a hop and squashes when it lands, goes dark like a shadow into its door, and in the hour
+  before its nap looks drowsy and content instead of glum.
+- **Byte has new moves:** it leaves and comes back by **a little door** instead of walking off the
+  edge, **rests** at night and during a nap (melted flat or lying on its side, at random), has a big
+  **stretch** when it wakes up (and now and then), **scratches its head** once in a while, and
+  **snuggles** when a terminal becomes a favorite.
+- **Byte has a right-click menu** (press and hold on a touch screen): a tip, a joke, your badges,
+  **Take a nap** / **Wake up**, **Stay here** (it stops wandering off on its own, remembered) and
+  **Hide Byte**.
+- **No more second copies in kitty.** In **My kitty window** mode, ▶ on an entry whose session is
+  already running in the launcher's kitty window switches to its tab instead of opening it again
+  (Byte tells you). Opening several at once, and start at login, skip the ones already open, and the
+  row of a session that's open there says **● Open in kitty**.
 - **A Claude Code tab now shows the entry's name.** The launcher passes the name to Claude
   (`claude --name …`), so a tab says *Real Estate* rather than *Claude Code*. Claude also shows the
   name in its prompt box and `/resume` list. An older Claude Code without `--name` starts as before, with its own title.

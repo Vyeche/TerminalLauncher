@@ -64,6 +64,12 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
 - **Byte roams** on a `Gtk.Overlay` under the toasts (`cat_spot`, `cat_route`, `cat_step`): it walks
   the floor and climbs margins and edges, never across the list; only Byte takes clicks (the bubble
   only while it shows buttons, and then Byte stays put and quiet), it lets drags through, and a reaction brings it back from outside so nothing is missed.
+  It leaves and comes back by its little door (`_door_begin`, `draw_door`, `door_area` under Byte;
+  `gone` while it's out, so it takes no clicks); with animations off, no door. Asleep it rests
+  (`rest`: "melt" or "lie", picked each time) and stretches on waking; pose keys `reach`, `scratch`,
+  `snuggle`, `lie`, `melt`, `alpha`, `shrink`. New looks go to the owner as a sprite sheet first.
+  Right-click (or a touch long press) opens its menu (`_byte_menu`: tip, joke, badges, nap/wake up,
+  Stay here = `cat_stay`, which stops its own wandering and row visits, Hide Byte); it stays put while that's open.
 - **Byte outside the window** (`_apply_outside`, `_update_input_region`, `Cat.inset`, spot "beside"):
   the app is a `tl-card` with a see-through border of `Cat.SIZE + 16` px on each side (☰ → Byte can
   leave the window, setting `outside`, **off by default**: COSMIC's focus outline wraps the whole
@@ -80,8 +86,14 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   stops once the eyes settle.
 - **Byte** (`Cat`, `draw_cat`, `CAT_*`, `BADGES`; the code still says "cat", and the settings key is
   `cat`, so nothing needs migrating): a soft marshmallow buddy polished from the owner's "ta-da!" sketch
-  (a round top flowing into a soft pear-shaped body, curves only, never stiff; little tapered arms,
-  chubby legs, big eyes, **no mouth**);
+  and traced from the owner's standing sketch (a soft hand-drawn dome of a head, a little wider than
+  tall, pinching softly into sloping shoulders that end in little mitten arms; a soft pear of a torso,
+  still the longest part; a round scoop cut out of the bottom making two short legs with soft points
+  turned inward; one closed line, heavier down the sides (most on the right), lighter over the head and
+  along the bottom; the head tips a little as it moves, and in ta-da the chest sways out to the side
+  (`sway`, `tada_sway`); big oval eyes a little above the middle of the head; **no mouth**, no clothes
+  or crown; `BYTE_SHAPE`; picked by the owner over six rounds of sprite sheets, so change it only with
+  their OK);
   its eyes, cheeks, arms and legs carry the expressions (the cat's pose keys `mouth`, `ears` and `tail`
   now move the arms). The owner's moods: ta-da (arms up, happy eyes), super happy (strong red oval
   cheeks, blush 1), super excited (sparkles all around), scared (white eyes with a darker ring),
@@ -96,6 +108,13 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   launcher's own socket only; keep only prompt state, the short command (program + subcommand, never
   arguments), exit status, the foreground agent and a tab name (list entry or folder, never kitty's
   automatic title, which holds the whole command line). Never read `env`. Off with `--dry-run`.
+- **No second copies in kitty** (`session_tag`, `_tag_cmd`, `kitty_tagged`, `kitty_attach(…, switched)`):
+  an entry with a session ID tags its kitty tab with the user variable `tl_entry` (a hash of agent and
+  ID, never the ID) while the agent runs, set from the tab's own shell (kitty's SetUserVar escape code,
+  so old kittys just ignore it). `kitty_attach` reads only that variable from `ls` and doesn't open a
+  session that's open (or whose tab started in the last 8 s, `_KITTY_STARTING`) again; those go into
+  `switched`, and only when nothing new opens does it focus that tab. The same session twice in one
+  batch opens once and isn't counted as switched. Other modes can't see their tabs.
 - **macOS** (`IS_MAC`): Terminal.app (`terminal_argv`, AppleScript through `osascript`), iTerm2 for
   tabs (`launch_tabs`, `ITERM`), a LaunchAgent plist for start at login (`sync_autostart`), zsh
   (`shell()`), `afplay`, kitty's socket as a file under `$TMPDIR`, no Move to monitor. Linux behavior

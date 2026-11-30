@@ -13,6 +13,7 @@ coding agents (Claude Code, omp, opencode, a plain shell, or any command), each 
   Saved list: ~/.config/terminal-launcher/sessions.json
 """
 import array
+import base64
 import hashlib
 import json
 import math
@@ -197,7 +198,28 @@ AGENTS = {  # kind: (label, command for a new session, command to resume session
 }
 
 
-def _inner(entry):
+def session_tag(entry):
+    """A short tag for an entry that resumes a saved agent session (one with a session ID), else None.
+    Only those: a second copy of a session fights the first, while two shells in a folder are fine.
+    A hash of the agent and the ID, not the ID itself, since kitty shows the tag to anything that asks."""
+    kind = entry.get("kind", "claude")
+    sid = (entry.get("session") or "").strip()
+    if kind in ("terminal", "command") or not sid:
+        return None
+    agent = kind if kind in AGENTS else "claude"
+    return hashlib.sha256(f"{agent}\0{sid}".encode()).hexdigest()[:16]
+
+
+def _tag_cmd(tag=None):
+    """Shell code that sets (or with no tag, clears) the tab's tag: kitty's SetUserVar escape code.
+    kitty keeps it as a user variable that `kitty @ ls` reports; other terminals ignore it."""
+    value = "=" + base64.b64encode(tag.encode()).decode() if tag else ""
+    return f"printf '\\033]1337;SetUserVar={KITTY_TAG}{value}\\007'; "
+
+
+def _inner(entry, tag=None):
+    """The shell command an entry runs. With a tag (kitty tabs), an agent's tab carries it while the
+    agent runs, so the launcher can find the tab again (`kitty_attach`)."""
     kind = entry.get("kind", "claude")
     if kind == "terminal":
         return f"exec {shell()}"
@@ -215,6 +237,8 @@ def _inner(entry):
         # so the terminal's own shell (its PATH, its claude) asks `claude --help` first.
         cmd = (f"if claude --help 2>/dev/null | grep -qF -e '--name <'; then {cmd} --name {shlex.quote(name)}; "
                f"else {cmd}; fi")
+    if tag:   # tagged while the agent runs; the plain shell left afterwards isn't the session any more
+        cmd = f"{_tag_cmd(tag)}{cmd}; {_tag_cmd().rstrip('; ')}"
     return f"{cmd}; echo; echo '[{label} exited. This is a normal shell now.]'; exec {shell()}"
 
 
@@ -313,30 +337,86 @@ _KITTY_APP = next((p for p in (Path.home() / ".local" / "kitty.app" / "bin" / "k
 KITTY = str(_KITTY_APP) if _KITTY_APP else (shutil.which("kitty") or "kitty")
 
 
-def _kitty_alive():
+KITTY_TAG = "tl_entry"   # the kitty user variable a tab's saved session is tagged with (`session_tag`)
+
+
+def _kitty_ls():
+    """What the launcher's kitty window reports (`kitty @ ls`, read-only), or None if it isn't open."""
     try:
-        return subprocess.run([KITTY, "@", "--to", KITTY_SOCK, "ls"], capture_output=True,
-                              timeout=3).returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+        r = subprocess.run([KITTY, "@", "--to", KITTY_SOCK, "ls"], capture_output=True, timeout=3)
+        return json.loads(r.stdout or b"[]") if r.returncode == 0 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
 
 
-def kitty_attach(entries):
-    """Add entries as tabs to the launcher's open kitty window, starting one if needed."""
+def _kitty_alive():
+    return _kitty_ls() is not None
+
+
+_KITTY_STARTING = {}   # session tag → when its kitty tab was started (kitty_attach)
+
+
+def kitty_tagged(data):
+    """{tag: kitty window id} for the tabs whose agent session is running (tagged by `_inner`)."""
+    found = {}
+    for os_win in data if isinstance(data, list) else []:
+        for tab in os_win.get("tabs") or []:
+            for w in tab.get("windows") or []:
+                tag = (w.get("user_vars") or {}).get(KITTY_TAG)
+                if tag and w.get("id") is not None:
+                    found.setdefault(str(tag), w["id"])
+    return found
+
+
+def kitty_attach(entries, switched=None):
+    """Add entries as tabs to the launcher's open kitty window, starting one if needed. An entry whose
+    saved session is already running there isn't opened again: it goes into `switched` (a list, if
+    given), and if nothing new opens, kitty switches to its tab. Returns a list of error strings."""
     if not (os.path.exists(KITTY) or shutil.which(KITTY)):
         return ["kitty isn't installed yet: " + ("brew install --cask kitty" if IS_MAC else "sudo apt install kitty")]
     ok = [e for e in entries if folder_ok(e["folder"])]
     errs = [f"Folder not found: {e['folder']}" for e in entries if e not in ok]
     if not ok:
         return errs or ["Nothing to open"]
-    rest = ok
-    if not _kitty_alive():
+    data = _kitty_ls()
+    running, fresh, found = kitty_tagged(data), [], []
+    now = time.monotonic()
+    starting = {t for t, when in _KITTY_STARTING.items() if now - when < 8 and t not in running}
+    for e in ok:
+        tag = session_tag(e)
+        if tag and (tag in running or tag in starting):
+            found.append((e, running.get(tag)))   # open already (or its tab is still starting)
+        elif tag and any(session_tag(f) == tag for f in fresh):
+            continue                              # twice in this batch: once is enough
+        else:
+            fresh.append(e)
+    if switched is not None:
+        switched.extend(e for e, _ in found)
+    for e, _ in found if DRY_RUN else []:
+        print("already open in kitty:", e.get("name") or Path(e["folder"]).name)
+    if found and not fresh:
+        wid = next((w for _, w in found if w is not None), None)
+        if DRY_RUN:
+            print("would switch to its kitty tab")
+        elif wid is not None:
+            try:
+                subprocess.run([KITTY, "@", "--to", KITTY_SOCK, "focus-window", "--match", f"id:{wid}"],
+                               capture_output=True, timeout=3)
+            except (OSError, subprocess.TimeoutExpired):
+                pass   # it's open either way; switching to it is a nicety
+        return errs
+    ok = rest = fresh
+    if not DRY_RUN:                               # until its shell sets the tag (a moment), it counts
+        for e in fresh:                           # as open, so a quick second ▶ doesn't start another
+            if session_tag(e):
+                _KITTY_STARTING[session_tag(e)] = now
+    if data is None:
         first = ok[0]
         folder = os.path.expanduser(first["folder"])
         if IS_MAC and not DRY_RUN:   # a socket file left behind by a kitty that has quit
             Path(KITTY_SOCK[len("unix:"):]).unlink(missing_ok=True)
         err = _spawn([KITTY, "-o", "allow_remote_control=socket-only", "--listen-on", KITTY_SOCK,
-                      "--directory", folder, *shell_run(_inner(first))], folder)
+                      "--directory", folder, *shell_run(_inner(first, session_tag(first)))], folder)
         if err:
             return errs + [err]
         for _ in range(0 if DRY_RUN else 40):
@@ -352,12 +432,12 @@ def kitty_attach(entries):
     for e in rest:
         name = e.get("name") or Path(e["folder"]).name
         if DRY_RUN:
-            print("would add kitty tab:", name, "->", _inner(e))
+            print("would add kitty tab:", name, "->", _inner(e, session_tag(e)))
             continue
         try:
             r = subprocess.run([KITTY, "@", "--to", KITTY_SOCK, "launch", "--type=tab",
                                 "--cwd", os.path.expanduser(e["folder"]),
-                                *shell_run(_inner(e))], capture_output=True, text=True, timeout=5)
+                                *shell_run(_inner(e, session_tag(e)))], capture_output=True, text=True, timeout=5)
             if r.returncode:
                 errs.append(f"{name}: {r.stderr.strip() or 'kitty refused'}")
         except (OSError, subprocess.TimeoutExpired) as ex:
@@ -816,6 +896,15 @@ CAT_TOP, CAT_BOTTOM = (1.0, 0.995, 0.985), (0.95, 0.91, 0.885)   # Byte: soft ma
 CAT_LINE, CAT_EYE = (0.38, 0.30, 0.38), (0.16, 0.12, 0.19)
 CAT_PINK, CAT_RED = (0.98, 0.60, 0.67), (0.92, 0.30, 0.40)       # happy cheeks; super happy cheeks
 CAT_GOLD = (1.0, 0.80, 0.20)
+CAT_SHADE = (0.22, 0.17, 0.28)   # going into its door's dark doorway
+# Byte's shape, traced from the owner's sketches: a big round head (`head_r`, `head_w` its width against
+# its height) sitting right on sloping shoulders, a soft pear of a body (`torso_w` wide at the hips,
+# narrower under the arms by `tuck`) and feet that come to a soft point. `line`: how much the outline's
+# weight varies, like a pencil's (0 even .. 1 light on top and underneath, heavier down the sides).
+# `gaps`: how much the line breaks where strokes meet (0 one closed line .. 1). `rest`: the angle the
+# arms rest at, out from the body, and `arm` how long they are then. `eye`: the eyes' size.
+BYTE_SHAPE = {"head_y": 20.0, "head_r": 16.5, "head_w": 1.06, "torso_w": 40.0, "tuck": 5.0,
+              "line": 1.0, "gaps": 0.0, "rest": 0.6, "arm": 16.0, "eye": 1.0}
 
 
 def cat_pose(**kw):
@@ -829,13 +918,37 @@ def cat_pose(**kw):
     sleep: asleep (closed eyes, z z z). held: being carried (the legs dangle). t: the clock, in seconds
     (a wave and talking wiggle with it). tada: both arms up. sparkle: sparkles all around (super
     excited). blush 1 (True): strong red cheeks (super happy). Byte has no mouth, ears or tail: those
-    keys move its arms."""
+    keys move its arms. reach 0..1: a big stretch (arms straight up, tall). scratch 0..1: one hand
+    rubbing the side of its head. snuggle 0..1: leaning in and swaying, hugging itself. lie 0..1:
+    lying down on its side. melt 0..1: resting flat, like a warm marshmallow. shade 0..1, alpha 0..1
+    and shrink 0..1: stepping into its door's dark doorway (going dark, then fading). sway -1..1: the
+    chest pushed out to one side, a proud happy curve (the head and feet stay where they are)."""
     p = {"eyes": "open", "blink_l": 0.0, "blink_r": 0.0, "mouth": "w", "ears": 0.0, "ear": 0.0, "tail": 0.0,
          "hop": 0.0, "paw": 0.0, "look": 0.0, "look_y": 0.0, "blush": 0.35, "squash": 0.0, "tilt": 0.0, "step": None,
          "facing": 1, "sleep": False, "held": False, "t": 0.0, "tada": False,
-         "sparkle": False}
+         "sparkle": False, "reach": 0.0, "scratch": 0.0, "snuggle": 0.0, "lie": 0.0, "melt": 0.0,
+         "alpha": 1.0, "shrink": 0.0, "shade": 0.0, "sway": 0.0}
     p.update(kw)
     return p
+
+
+def hop_curve(f):
+    """(hop, squash) for a hop at 0..1 of its time: a crouch first, a stretch as it springs up, round at
+    the top, a stretch coming down, and a little squash as it lands (squash and stretch)."""
+    if f < 0.18:                                      # anticipation: it crouches
+        return 0.0, 0.5 * math.sin(math.pi / 2 * f / 0.18)
+    if f < 0.82:                                      # in the air
+        g = (f - 0.18) / 0.64
+        return math.sin(math.pi * g), -0.35 * abs(math.cos(math.pi * g))
+    k = (f - 0.82) / 0.18                             # landing
+    return 0.0, 0.45 * math.sin(math.pi * k)
+
+
+def tada_sway(f):
+    """The chest's sway through a ta-da at 0..1 of its time: it eases out to one side, holds there,
+    proud and happy, and eases back."""
+    k = min(1.0, 1.6 * math.sin(math.pi * f))
+    return k * k * (3 - 2 * k)
 
 
 def _heart(cr, x, y, s):
@@ -855,9 +968,10 @@ def _sparkle(cr, x, y, r):
 
 def draw_cat(cr, size, p):
     """Draw Byte into a size × size square with cairo (130 units; Byte stands about 100 tall with its
-    feet at 125, leaving room above to hop). A soft marshmallow from the owner's sketch: a round top
-    flowing into a slightly pear-shaped body (curves only), little tapered arms, chubby legs under a
-    shallow arch, big eyes and no mouth. Its eyes, cheeks, arms and legs show how it feels. Every part is drawn twice (a thick
+    feet at 125, leaving room above to hop). A soft marshmallow from the owner's ta-da sketch: a small
+    round head, soft arms from round shoulders right under it, a long skinny torso (narrowest under
+    the arms), short legs under a round arch, big eyes and no mouth, in a pencil-like line of varying
+    weight (`BYTE_SHAPE`). Its eyes, cheeks, arms and legs show how it feels. Every part is drawn twice (a thick
     outline pass, then the fill over all of them), so the pieces melt into one soft shape while the
     arms and legs still move. The cat's old pose keys still steer it: `tail` sways the arms, `ear`
     flicks one, mouth "o" puts the hands up, mouth "meow" gestures (talking)."""
@@ -869,115 +983,292 @@ def draw_cat(cr, size, p):
 
     blush = float(p["blush"]) if not isinstance(p["blush"], bool) else (1.0 if p["blush"] else 0.35)
     step, held, t, eyes = p.get("step"), p.get("held", False), p.get("t", 0.0), p["eyes"]
+    reach, scratch, snuggle = p.get("reach", 0.0), p.get("scratch", 0.0), p.get("snuggle", 0.0)
+    lie, melt, alpha, shrink = p.get("lie", 0.0), p.get("melt", 0.0), p.get("alpha", 1.0), p.get("shrink", 0.0)
+    shade = p.get("shade", 0.0)
+    if alpha < 1 or shade > 0:
+        cr.push_group()                               # going into its door: drawn, darkened, faded
+    lift = p["hop"] + 0.15 * reach
+    if not held and alpha > 0:                        # a soft shadow on the floor (smaller when it's up)
+        cr.save(); cr.scale(size / 130, size / 130)
+        k = max(0.0, 1 - 0.45 * lift)
+        ellipse(65 + 6 * lie, 125.5, (23 + 14 * max(lie, melt)) * k, 3.6 * k)
+        cr.set_source_rgba(*CAT_LINE, 0.16 * alpha * (1 - shade)); cr.fill()
+        cr.restore()
     cr.save()
     cr.scale(size / 130, size / 130)
     if p.get("facing", 1) < 0:
         cr.translate(130, 0); cr.scale(-1, 1)
-    bob = 2.0 * abs(math.sin(step)) if step is not None else 0.0
-    cr.translate(0, 27 - p["hop"] * 13 - bob)        # local y 98 is the floor (125 on the square)
+    # walking: a little bouncing step, down (squashed) as a foot lands, up (stretched) in between
+    bob = 3.0 * abs(math.sin(step)) if step is not None else 0.0
+    cr.translate(0, 27 - lift * 13 - bob)             # local y 98 is the floor (125 on the square)
     cr.set_line_join(1); cr.set_line_cap(1)
-    cr.translate(65, 98); cr.rotate(p["tilt"])
-    sq = p["squash"]
-    cr.scale(1 + 0.2 * sq, 1 - 0.2 * sq)              # soft: it squishes like a marshmallow
+    cr.translate(65, 98)
+    if shrink:
+        cr.scale(1 - 0.35 * shrink, 1 - 0.35 * shrink)
+    if lie:                                           # lying down: over onto its side, head to the back
+        cr.translate(33 * lie, -(BYTE_SHAPE["torso_w"] / 2 + 2.5) * lie); cr.rotate(-lie * math.pi / 2)
+    tilt = p["tilt"] + snuggle * (0.12 + 0.1 * math.sin(t * 5)) - 0.07 * scratch
+    if step is not None:                              # a soft waddle onto each foot
+        tilt += 0.075 * math.sin(step)
+    cr.translate(0, -abs(math.sin(tilt)) * BYTE_SHAPE["torso_w"] / 2)   # leaning: the low foot stays on the floor
+    cr.rotate(tilt)
+    sq = max(-1.0, p["squash"] - 0.7 * reach + (0.3 * math.cos(2 * step) if step is not None else 0.0))
+    cr.scale(1 + 0.2 * sq + 0.32 * melt, 1 - 0.2 * sq - 0.42 * melt)   # soft: it squishes like a marshmallow
     cr.translate(-65, -98)
 
     # arms: angle from hanging down, outward positive
-    rest = 0.55
+    rest = BYTE_SHAPE.get("rest", 0.38)             # how far the arms hang from the sides
     a_l = a_r = rest
-    if step is not None:
-        a_l, a_r = rest + 0.35 * math.sin(step), rest - 0.35 * math.sin(step)
+    if step is not None:                              # the arms swing a beat behind the legs
+        a_l, a_r = rest + 0.22 * math.sin(step - 0.7), rest - 0.22 * math.sin(step - 0.7)   # (small: a mitten
+        # that swings in too far slips out of sight inside the body)
     if p["sleep"]:
-        a_l = a_r = 0.3
+        a_l = a_r = 0.45
     if p["tail"] and not held:
         a_l, a_r = a_l + 0.35 * p["tail"], a_r - 0.35 * p["tail"]
     if p.get("ear", 0.0):
         a_l += 0.8 * p["ear"]
     if p["hop"] > 0.05 or eyes == "star" or p.get("tada"):   # cheering, ta-da: both arms up
         up = max(p["hop"], 1.0 if (eyes == "star" or p.get("tada")) else 0.0)
-        a_l = a_r = rest + 1.95 * up
+        a_l = a_r = rest + (2.1 - rest) * up          # out and up, clear of the head
     if p["mouth"] == "o" or held:                    # surprised, scared or lifted: hands up
         a_l = a_r = 2.1
     if p["mouth"] == "meow":                         # talking: one hand out, gesturing
         a_r = 1.45 + 0.3 * math.sin(t * 9)
     if p["paw"] > 0:                                 # waving
-        a_r = rest + (2.5 - rest) * p["paw"] + 0.3 * math.sin(t * 14) * p["paw"]
+        a_r = rest + (1.8 - rest) * p["paw"] + 0.3 * math.sin(t * 14) * p["paw"]
     if eyes == "angry" and not held:                 # angry: arms down at its sides
-        a_l = a_r = 0.12
+        a_l = a_r = 0.42
+    arm_len = 1.0
+    if reach:                                         # a big stretch: both arms up high, and longer
+        a_l = a_r = a_l + (2.4 - a_l) * reach
+        arm_len = 1 + 0.6 * reach
+    if scratch:                                       # a hand up at the side of its head, rubbing
+        a_l = 2.55 + 0.22 * math.sin(t * 18)
+    if snuggle:                                       # hugging itself
+        a_l = a_r = a_l + (-0.35 - a_l) * snuggle
+    if lie or melt:                                   # resting: arms flop
+        a_l = a_r = a_l + (0.15 - 0.4 * melt - a_l) * max(lie, melt)   # (melting: tucked in, one blob)
+        arm_len *= 1 - 0.4 * melt
+    up_l = up_r = 0.0                                 # a foot lifted off the floor
     if step is not None:
-        l_l, l_r = 0.3 * math.sin(step), -0.3 * math.sin(step)
+        l_l, l_r = 0.2 * math.sin(step), -0.2 * math.sin(step)
+        up_l, up_r = 2.4 * max(0.0, math.sin(step)), 2.4 * max(0.0, -math.sin(step))   # (a small lift:
+        # the whole leg and foot stay in sight)
     elif held:
-        l_l, l_r = 0.1 + 0.35 * p["tail"], 0.1 - 0.35 * p["tail"]
+        l_l, l_r = 0.04 + 0.18 * p["tail"], 0.04 - 0.18 * p["tail"]
     elif p["hop"] > 0.05:
-        l_l = l_r = 0.1 + 0.2 * p["hop"]
+        l_l = l_r = 0.0                             # (straight: the scoop between them stays round)
     else:
         l_l = l_r = 0.0
 
+    hy, hr = BYTE_SHAPE["head_y"], BYTE_SHAPE["head_r"]
+    tw = BYTE_SHAPE["torso_w"] / 2                    # half the torso's width at the bottom
+    ta = tw - BYTE_SHAPE.get("tuck", 0.0)             # and under the arms, where it's narrowest
+    hrx, hry = hr * BYTE_SHAPE.get("head_w", 1.0), hr * 0.98   # the head: a little wider than tall
+    nw, ny = hrx * 0.6, hy + hry * 0.8                # the neck: where it meets the shoulders
+    shy = ny + 2.0
+    sway = p.get("sway", 0.0)
+    # a little life in the head: it tips against a sway, and trails the body's waddle and hop
+    nod = (-0.10 * sway + 0.05 * p["hop"] - (0.05 * math.sin(step - 0.9) if step is not None else 0.0)) \
+        * (1 - max(lie, melt))
+
+    def bx(y):
+        """How far the body is pushed sideways at height y by a sway: most at the chest, nothing at
+        the neck and at the legs."""
+        f = min(1.0, max(0.0, (y - ny) / (88.0 - ny)))
+        return 5.5 * sway * math.sin(math.pi * f ** 0.8)
+
+    def curve(*c):
+        cr.curve_to(c[0] + bx(c[1]), c[1], c[2] + bx(c[3]), c[3], c[4] + bx(c[5]), c[5])
+
+    def on_head():
+        """Turn what's drawn next with the head (about the neck)."""
+        cr.translate(65, ny); cr.rotate(nod); cr.translate(-65, -ny)
+
     def body():
-        """One soft marshmallow shape: a round top that flows into a slightly pear-shaped body, with a
-        shallow arch between the legs. Curves only, no straight sides."""
+        """One soft shape, traced from the owner's standing sketch: a big head, nearly round (a
+        little wider than tall, a full crown, drawn by hand rather than with a compass) with a soft
+        pinched curve where it meets the shoulders, no neck, then a pear of a body: narrow under the
+        arms, a round hip low down, tucking in again to the legs, with a round scoop between them."""
         cr.new_sub_path()
-        cr.move_to(65, 15)
-        cr.curve_to(79, 15, 88, 23, 88, 36)
-        cr.curve_to(88, 44, 86, 48, 86.5, 54)
-        cr.curve_to(87, 64, 91, 73, 90, 82)
-        cr.curve_to(89.5, 88.5, 85, 91, 78, 91)
-        cr.line_to(72.5, 91)
-        cr.curve_to(71.5, 86.5, 58.5, 86.5, 57.5, 91)
-        cr.line_to(52, 91)
-        cr.curve_to(45, 91, 40.5, 88.5, 40, 82)
-        cr.curve_to(39, 73, 43, 64, 43.5, 54)
-        cr.curve_to(44, 48, 42, 44, 42, 36)
-        cr.curve_to(42, 23, 51, 15, 65, 15)
+        cr.save(); on_head(); cr.translate(65, hy)
+        nl = ny - hy
+        cr.move_to(-nw, nl)
+        cr.curve_to(-nw - 0.14 * hrx, nl - 0.22 * hry, -hrx, 0.47 * hry, -hrx, 0.08 * hry)
+        cr.curve_to(-hrx, -0.52 * hry, -0.4 - 0.58 * hrx, -hry, -0.4, -hry)        # the crown, a touch fuller
+        cr.curve_to(-0.4 + 0.61 * hrx, -hry, hrx, -0.46 * hry, hrx, 0.12 * hry)     # on one side
+        cr.curve_to(hrx, 0.51 * hry, nw + 0.14 * hrx, nl - 0.22 * hry, nw, nl)
+        cr.restore()
+        curve(65 + nw - 0.4, ny + 1.6, 65 + ta, shy, 65 + ta, shy + 4)           # the shoulder, right under the head
+        curve(65 + ta, 61, 65 + tw, 63, 65 + tw, 77.5)                            # the side: a pear, round at the hip
+        curve(65 + tw, 82, 65 + tw - 0.2, 85, 65 + tw - 0.6, 87.5)                # tucking in to the leg
+        curve(65 + tw - 0.7, 88.6, 65 + tw - 1.5, 88.6, 65 + tw - 3, 88.6)        # (the legs make the sides
+        cr.line_to(65 + 3.4, 88.6)                                                # of the scoop between them;
+        cr.curve_to(65 + 2, 88.1, 65 - 2, 88.1, 65 - 3.4, 88.6)                   # this is the top of it)
+        cr.line_to(65 - tw + 3, 88.6)
+        curve(65 - tw + 1.5, 88.6, 65 - tw + 0.7, 88.6, 65 - tw + 0.6, 87.5)
+        curve(65 - tw + 0.2, 85, 65 - tw, 82, 65 - tw, 77.5)
+        curve(65 - tw, 63, 65 - ta, 61, 65 - ta, shy + 4)
+        lx, ly = 65 - nw * math.cos(nod), ny - nw * math.sin(nod)                 # the head's other side
+        cr.curve_to(65 - ta + bx(shy), shy, 65 - nw + 0.4, ny + 1.6, lx, ly)
         cr.close_path()
 
-    def nub(x, y, ang, length, r1, r2):
-        """A soft tapered limb: round and thick where it joins, rounder and smaller at the tip."""
-        cr.save(); cr.translate(x, y); cr.rotate(-ang)
+    def foot(x, y, ang, out):
+        """A short full leg hanging from (x, y), turned outward by `ang` (`out`: 1 the right leg, -1
+        the left). There's no foot as such: its inner side is half of the round scoop cut out of the
+        bottom of the body, and where that meets the round outer side it comes to a soft point, turned
+        a little inward, as in the sketches."""
+        cr.save(); cr.translate(x, y); cr.rotate(-ang); cr.scale(out, 1)
+        px = -2.0
         cr.new_sub_path()
-        cr.arc(0, length, r2, 0, math.pi)
-        cr.line_to(-r1, 0)
-        cr.arc(0, 0, r1, math.pi, 2 * math.pi)
+        if out > 0:                                   # (the same way round as the body, so they fill as one)
+            cr.move_to(6.7, -1.5)
+            cr.curve_to(6.7, 5.0, px + 3.6, 10.0, px + 0.8, 12.0)
+            cr.curve_to(px + 0.3, 12.35, px - 0.3, 12.35, px - 0.7, 11.9)   # the soft point
+            cr.curve_to(px - 0.4, 7.2, -6.2, 2.3, -9.5, 1.55)               # up the scoop, to the middle
+            cr.line_to(-9.5, -1.5)
+        else:
+            cr.move_to(-9.5, -1.5)
+            cr.line_to(-9.5, 1.55)
+            cr.curve_to(-6.2, 2.3, px - 0.4, 7.2, px - 0.7, 11.9)
+            cr.curve_to(px - 0.3, 12.35, px + 0.3, 12.35, px + 0.8, 12.0)
+            cr.curve_to(px + 3.6, 10.0, 6.7, 5.0, 6.7, -1.5)
         cr.close_path()
         cr.restore()
 
+    def nub(x, y, ang, length, r1, r2, bend=0.0):
+        """A soft limb hanging from (x, y), turned outward by `ang`: round and thick where it joins,
+        smaller and still round at the tip. `bend` curves it (a soft elbow), the tip turning toward
+        the limb's right for a positive bend. Its outline is one closed curve of short steps."""
+        n = 10
+        cr.save(); cr.translate(x, y); cr.rotate(-ang)
+        mid = []                                       # (x, y, direction, radius) along the middle
+        for i in range(n + 1):
+            f = i / n
+            mid.append((-2 * f * (1 - f) * bend * length + f * f * bend * length * 0.6,
+                        f * length * (1 - 0.3 * abs(bend)),
+                        math.atan2(1 - 0.3 * abs(bend), -2 * (1 - 2 * f) * bend + 1.2 * f * bend),
+                        r1 + (r2 - r1) * f))
+        pts = [(mx + r * math.cos(d - math.pi / 2), my + r * math.sin(d - math.pi / 2)) for mx, my, d, r in mid]
+        mx, my, d, r = mid[-1]                         # round the tip
+        pts += [(mx + r * math.cos(d - math.pi / 2 + math.pi * j / 8), my + r * math.sin(d - math.pi / 2 + math.pi * j / 8))
+                for j in range(1, 8)]
+        pts += [(mx + r * math.cos(d + math.pi / 2), my + r * math.sin(d + math.pi / 2)) for mx, my, d, r in reversed(mid)]
+        mx, my, d, r = mid[0]                          # and the joint
+        pts += [(mx + r * math.cos(d + math.pi / 2 + math.pi * j / 8), my + r * math.sin(d + math.pi / 2 + math.pi * j / 8))
+                for j in range(1, 8)]
+        cr.new_sub_path()
+        for i, pt in enumerate(pts):
+            (cr.move_to if i == 0 else cr.line_to)(*pt)
+        cr.close_path()
+        cr.restore()
+
+    def arm(side, a):
+        """An arm. At rest it's the sketch's sloping shoulder: it starts right where the head meets
+        the body, runs down and out, and ends in a little mitten that juts from the side about a
+        third of the way down, with the armpit tucked in under it. Raised, the joint fills out into
+        a round shoulder and it reaches out and up, never across the head."""
+        u = min(1.0, max(0.0, (a - 0.9) / 0.8)); u = u * u * (3 - 2 * u)   # 0 at rest .. 1 raised
+        long = BYTE_SHAPE.get("arm", 16.0)
+        ay = ny + 4.5 + 1.0 * u
+        nub(65 + side * (nw - 1.2 + (10.4 - nw + 1.2) * u) + bx(ay), ay, side * a,
+            (long - 1.0 + (15.0 - long) * u) * arm_len, 4.0 + 2.8 * u, 3.7 + 0.8 * u,
+            side * (0.05 + 0.11 * u) * math.cos(a - 0.4))
+
     shapes = [
-        lambda: nub(52, 84, -l_l, 8.5, 7.6, 7.0),          # chubby legs
-        lambda: nub(78, 84, l_r, 8.5, 7.6, 7.0),
-        lambda: nub(46.5, 55, -a_l, 13.5, 6.4, 4.6),       # little soft arms
-        lambda: nub(83.5, 55, a_r, 13.5, 6.4, 4.6),
+        lambda: foot(65 - tw + 7.3 + bx(87), 87 - up_l, -l_l, -1),
+        lambda: foot(65 + tw - 7.3 + bx(87), 87 - up_r, l_r, 1),
+        lambda: arm(-1, a_l),
+        lambda: arm(1, a_r),
         body,
     ]
     fill = cairo.LinearGradient(0, 12, 0, 100)
     fill.add_color_stop_rgb(0, *CAT_TOP); fill.add_color_stop_rgb(1, *CAT_BOTTOM)
-    lw = 2.2
-    for make in shapes:                               # outline pass
-        cr.new_path(); make(); cr.set_source_rgb(*CAT_LINE); cr.set_line_width(2 * lw); cr.stroke()
+    # the outline pass. Its weight varies like the sketch's pencil line: light under the feet and arch,
+    # fuller over the top of the head, heaviest down the long sides (most on the right, away from
+    # the light). Each shifted copy thickens the line on the side it's shifted to.
+    vary = BYTE_SHAPE.get("line", 1.0)
+    lw = 2.0 - 0.75 * vary
+    gaps = BYTE_SHAPE.get("gaps", 0.0)
+    if gaps:
+        cr.push_group()
+    cr.set_source_rgb(*CAT_LINE); cr.set_line_width(2 * lw)
+    for dx, dy in ((0.0, 0.0), (0.0, 0.3), (0.0, -0.8), (-0.9, -0.4), (1.5, -0.6)) if vary else ((0.0, 0.0),):
+        cr.save()
+        if dx:                                        # only the outer sides: not inside the arch
+            cr.rectangle(-100, -100, 400, 180)
+            cr.rectangle(65 + (8 if dx > 0 else -208), 80, 200, 120); cr.clip()
+        cr.translate(dx * vary, dy * vary)
+        for make in shapes:
+            cr.new_path(); make(); cr.stroke()
+        cr.restore()
+    if gaps:                                          # a hand-drawn line: the strokes stop short and start
+        spots = [(-nw - 1.6, ny + 1.6, 2.6), (nw + 1.8, ny + 1.9, 2.4),   # again: under the head
+                 (2.5, 85.0, 2.0)]                                         # and in the arch
+        if not (lie or melt):
+            for side, a in ((-1, a_l), (1, a_r)):     # and at the armpit of a raised arm
+                if a > 1.5:
+                    spots.append((side * (ta + 1.6), shy + 8.3, 2.2))
+        cr.set_operator(cairo.OPERATOR_DEST_OUT)
+        for gx, gy, gr in spots:
+            fade = cairo.RadialGradient(65 + gx, gy, 0, 65 + gx, gy, gr * (0.6 + 0.6 * gaps))
+            fade.add_color_stop_rgba(0, 0, 0, 0, 1); fade.add_color_stop_rgba(0.55, 0, 0, 0, min(1.0, 0.5 + gaps))
+            fade.add_color_stop_rgba(1, 0, 0, 0, 0)
+            cr.set_source(fade); cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.pop_group_to_source(); cr.paint()
     for make in shapes:                               # fill pass: the seams vanish
         cr.new_path(); make(); cr.set_source(fill); cr.fill()
-    ellipse(55, 22, 7.0, 3.4); cr.set_source_rgba(1, 1, 1, 0.9); cr.fill()      # a soft sheen
+    cr.save()                                         # roundness: light from the top left, a soft
+    cr.new_path()                                     # shadow toward the bottom right, over every part
+    for make in shapes:
+        make()
+    cr.clip()
+    form = cairo.RadialGradient(58, hy, 6, 63, 46, 56)
+    form.add_color_stop_rgba(0, 1, 1, 1, 0.0); form.add_color_stop_rgba(0.62, *CAT_LINE, 0.0)
+    form.add_color_stop_rgba(1, *CAT_LINE, 0.16)
+    cr.set_source(form); cr.paint()
+    cr.restore()
+    cr.save(); on_head()
+    ellipse(65 - hr * 0.35, hy - hr * 0.66, hr * 0.33, hr * 0.165)               # a soft sheen
+    cr.set_source_rgba(1, 1, 1, 0.92); cr.fill()
+    ellipse(65 - hr * 0.73, hy - hr * 0.22, hr * 0.09, hr * 0.15); cr.set_source_rgba(1, 1, 1, 0.55); cr.fill()
+    cr.restore()
 
-    eye_y, eye_dx = 38, 9.0
+    es = 0.74 * BYTE_SHAPE.get("eye", 1.0) * hr / 18.0   # the eyes: dark upright ovals, as in the
+    eye_y, eye_dx = hy - 0.8, 7.4 / (0.74 * hr / 18.0)    # sketch, wide apart, just above the middle
+    cr.save(); on_head(); cr.translate(65, eye_y); cr.scale(es, es); cr.translate(-65, -eye_y)
     if blush >= 0.95:                                 # super happy: strong little red ovals
-        for x in (65 - eye_dx - 5.6, 65 + eye_dx + 5.6):
-            ellipse(x, eye_y + 8.0, 4.4, 2.7); cr.set_source_rgba(*CAT_RED, 0.85); cr.fill()
+        for x in (65 - eye_dx - 4.0, 65 + eye_dx + 4.0):
+            ellipse(x - 0.6 * (1 if x > 65 else -1), eye_y + 7.2, 3.6, 2.3); cr.set_source_rgba(*CAT_RED, 0.85); cr.fill()
     elif blush > 0.45:                                # happy: a soft pink
-        for x in (65 - eye_dx - 5.6, 65 + eye_dx + 5.6):
-            ellipse(x, eye_y + 8.0, 4.2, 2.5); cr.set_source_rgba(*CAT_PINK, blush * 0.6); cr.fill()
-    look = (p["look"] * p.get("facing", 1) if step is None else 0.6) * 3.2
-    cr.save(); cr.translate(0, p.get("look_y", 0.0) * 2.4 if step is None else 0.0)
+        for x in (65 - eye_dx - 4.0, 65 + eye_dx + 4.0):
+            ellipse(x - 0.6 * (1 if x > 65 else -1), eye_y + 7.2, 3.5, 2.2); cr.set_source_rgba(*CAT_PINK, blush * 0.6); cr.fill()
+    look = (p["look"] * p.get("facing", 1) if step is None else 0.6) * 2.6
+    cr.translate(0, p.get("look_y", 0.0) * 2.2 if step is None else 0.0)
     for side, x, blink in ((-1, 65 - eye_dx, p["blink_l"]), (1, 65 + eye_dx, p["blink_r"])):
         kind = "closed" if p["sleep"] else ("happy" if blink >= 0.5 and eyes == "open" and blink < 0.85
                                             else "closed" if blink >= 0.5 else eyes)
         ex = x + look
         if kind in ("open", "wide", "sleepy", "angry"):
-            rx, ry = (5.8, 7.8) if kind == "wide" else (5.0, 5.8) if kind == "angry" else (5.0, 6.9)
+            rx, ry = (6.0, 8.0) if kind == "wide" else (5.3, 5.9) if kind == "angry" else (5.3, 7.1)
             ry *= 1 - 0.8 * blink
-            ellipse(ex, eye_y, rx, ry); cr.set_source_rgb(*CAT_EYE); cr.fill()
-            ellipse(ex + 1.7, eye_y - 2.8, 2.0, 2.3 * (1 - blink)); cr.set_source_rgb(1, 1, 1); cr.fill()
-            ellipse(ex - 1.8, eye_y + 3.0, 1.0, 1.1 * (1 - blink)); cr.set_source_rgba(1, 1, 1, 0.9); cr.fill()
-            if kind == "sleepy":                      # heavy lids
-                cr.rectangle(ex - rx - 1, eye_y - ry - 1, 2 * rx + 2, ry + 1); cr.set_source(fill); cr.fill()
-                cr.move_to(ex - rx - 0.5, eye_y); cr.line_to(ex + rx + 0.5, eye_y)
+            iris = cairo.LinearGradient(0, eye_y - ry, 0, eye_y + ry)   # deep, a little lighter below
+            iris.add_color_stop_rgb(0, *CAT_EYE); iris.add_color_stop_rgb(1, 0.33, 0.24, 0.40)
+            ellipse(ex, eye_y, rx, ry); cr.set_source(iris); cr.fill()
+            ellipse(ex + 1.9, eye_y - 3.0, 2.5, 2.8 * (1 - blink)); cr.set_source_rgb(1, 1, 1); cr.fill()
+            ellipse(ex - 2.0, eye_y + 3.3, 1.2, 1.3 * (1 - blink)); cr.set_source_rgba(1, 1, 1, 0.9); cr.fill()
+            if kind == "sleepy":                      # drowsy: soft round lids over the top of the eyes
+                lid = eye_y - 0.5
+                cr.new_path()
+                cr.move_to(ex - rx - 1.5, lid + 1.5)
+                cr.curve_to(ex - rx * 0.6, lid - 3.2, ex + rx * 0.6, lid - 3.2, ex + rx + 1.5, lid + 1.5)
+                cr.line_to(ex + rx + 1.5, eye_y - ry - 2); cr.line_to(ex - rx - 1.5, eye_y - ry - 2)
+                cr.close_path(); cr.set_source(fill); cr.fill()
+                cr.move_to(ex - rx - 0.8, lid + 1.2)
+                cr.curve_to(ex - rx * 0.6, lid - 3.0, ex + rx * 0.6, lid - 3.0, ex + rx + 0.8, lid + 1.2)
                 cr.set_source_rgb(*CAT_EYE); cr.set_line_width(2.1); cr.stroke()
             if kind == "angry":                       # brows down toward the middle: a frown
                 cr.move_to(ex + side * 6.0, eye_y - 11.0); cr.line_to(ex - side * 4.2, eye_y - 7.0)
@@ -999,6 +1290,11 @@ def draw_cat(cr, size, p):
             cr.set_source_rgb(*CAT_LINE); cr.set_line_width(1.0); cr.stroke()
     cr.restore()
     cr.restore()
+    if alpha < 1 or shade > 0:
+        if shade > 0:                                 # into the dark doorway: it goes dark like a shadow
+            cr.set_operator(cairo.OPERATOR_ATOP); cr.set_source_rgba(*CAT_SHADE, min(1.0, shade))
+            cr.paint(); cr.set_operator(cairo.OPERATOR_OVER)
+        cr.pop_group_to_source(); cr.paint_with_alpha(max(0.0, alpha))
     cr.save(); cr.scale(size / 130, size / 130)
     if p.get("sparkle"):                              # super excited: sparkles all around it
         for i, (x, y, r) in enumerate(((20, 52, 5.5), (110, 46, 6.5), (14, 92, 4.0), (117, 88, 4.8),
@@ -1006,12 +1302,72 @@ def draw_cat(cr, size, p):
             k = 0.65 + 0.35 * math.sin(t * 7 + i * 1.9)
             _sparkle(cr, x, y - p["hop"] * 12, r * k); cr.set_source_rgb(*CAT_GOLD); cr.fill_preserve()
             cr.set_source_rgb(*CAT_LINE); cr.set_line_width(0.9); cr.stroke()
-    if p["sleep"]:
+    if p["sleep"] and alpha > 0:
         cr.select_font_face("Sans", 0, 1)
         for x, y, fs in ((92, 42, 12), (102, 32, 9), (110, 24, 7)):
             cr.new_path(); cr.set_font_size(fs); cr.move_to(x, y); cr.text_path("z")
             cr.set_source_rgb(*CAT_TOP); cr.set_line_width(2.5); cr.stroke_preserve()
             cr.set_source_rgb(*CAT_LINE); cr.fill()
+    cr.restore()
+
+
+BYTE_DOOR = (0.80, 0.74, 0.93)                     # Byte's little door: soft lilac, a gold knob
+
+
+def door_arch(cr, x=65.0, w=46.0, h=80.0, floor=125.0):
+    """The doorway's shape (a path): straight sides and a round top, standing on the floor."""
+    r = w / 2
+    cr.new_path()
+    cr.move_to(x - r, floor)
+    cr.line_to(x - r, floor - h + r)
+    cr.arc(x, floor - h + r, r, math.pi, 2 * math.pi)
+    cr.line_to(x + r, floor)
+    cr.close_path()
+
+
+def draw_door(cr, size, opened=0.0, grow=1.0, inside=None):
+    """Byte's little door, in a size × size square (130 units, the floor at 125 like draw_cat):
+    grow 0..1 pops it up out of the floor, opened 0..1 swings it open on its left hinge.
+    `inside(cr)`, if given, draws what's in the doorway (clipped to it), between the dark inside and
+    the door itself: Byte stepping through."""
+    if grow <= 0:
+        return
+    cr.save()
+    cr.scale(size / 130, size / 130)
+    cr.translate(65, 125); cr.scale(grow, grow); cr.translate(-65, -125)
+    cr.set_line_join(1); cr.set_line_cap(1)
+    door_arch(cr, w=50, h=84)                         # the frame
+    cr.set_source_rgb(*CAT_LINE); cr.fill()
+    door_arch(cr)                                     # the dark inside
+    import cairo
+    dark = cairo.LinearGradient(0, 45, 0, 125)
+    dark.add_color_stop_rgb(0, 0.20, 0.15, 0.26); dark.add_color_stop_rgb(1, 0.33, 0.27, 0.40)
+    cr.set_source(dark); cr.fill()
+    if inside:
+        cr.save(); door_arch(cr); cr.clip(); inside(cr); cr.restore()
+    # the door: hinged on the left, it narrows as it swings open (and shows its edge)
+    k = math.cos(opened * math.pi * 0.47)
+    left, w = 42.0, 46.0 * k
+    if w > 0.8:
+        cr.save()
+        cr.translate(left, 0); cr.scale(max(k, 0.02), 1); cr.translate(-left, 0)
+        door_arch(cr)
+        fill = cairo.LinearGradient(42, 0, 88, 0)
+        fill.add_color_stop_rgb(0, *BYTE_DOOR); fill.add_color_stop_rgb(1, *(c * 0.9 for c in BYTE_DOOR))
+        cr.set_source(fill); cr.fill_preserve()
+        cr.restore()
+        cr.set_source_rgb(*CAT_LINE); cr.set_line_width(2.2); cr.stroke()
+        cr.save()
+        cr.translate(left, 0); cr.scale(max(k, 0.02), 1); cr.translate(-left, 0)
+        for y0, y1 in ((62, 90), (96, 118)):          # two soft panels
+            cr.new_path()
+            cr.rectangle(49, y0, 32, y1 - y0)
+            cr.set_source_rgba(*CAT_LINE, 0.35); cr.set_line_width(1.6); cr.stroke()
+        cr.restore()
+        kx = left + 38 * k                            # the knob
+        cr.new_path(); cr.arc(kx, 95, 3.0, 0, 2 * math.pi)
+        cr.set_source_rgb(*CAT_GOLD); cr.fill_preserve()
+        cr.set_source_rgb(*CAT_LINE); cr.set_line_width(1.2); cr.stroke()
     cr.restore()
 
 
@@ -1031,7 +1387,7 @@ def cat_line(kind, now, extra=None):
 
 
 # ---------- where Byte goes ----------
-CAT_SPEED = 220.0   # px per second when walking
+CAT_SPEED = 160.0   # px per second when walking (slow enough for its little steps)
 
 
 def cat_step(pos, target, dt, speed=CAT_SPEED):
@@ -1549,12 +1905,32 @@ class Cat:
         self.area.set_draw_func(lambda _a, cr, w, h: draw_cat(cr, min(w, h), self._pose_now()))
         self.area.update_property([Gtk.AccessibleProperty.LABEL], ["Byte, the launcher's buddy"])
         self.held = False          # being carried by the pointer
+        self.on_menu = None        # the Window shows Byte's menu (a right-click, or a long press)
+        self.menu_open = False     # while it's open, Byte stays put
+        self.stay = False          # "Stay here": no wandering off on its own
+        self.nap_until = 0.0       # "Take a nap": asleep until then (monotonic)
+        self.awake_until = 0.0     # "Wake up" at night: awake until then
+        self.was_asleep = False    # (to stretch when it wakes up)
+        self.rest = "melt"         # how it rests while asleep: "melt" (flat) or "lie" (on its side)
+        self.slept_at = 0.0
+        self.door = None           # leaving or coming back by its little door (see _door_begin)
+        self.gone = False          # it went out by the door: not drawn, takes no clicks
+        self.door_area = Gtk.DrawingArea(content_width=self.door_size(), content_height=self.door_size(),
+                                         halign=Gtk.Align.START, valign=Gtk.Align.START, can_target=False,
+                                         visible=False)
+        self.door_area.set_draw_func(lambda _a, cr, w, h: draw_door(cr, min(w, h), *self._door_look()))
         self.placed_at = (0, 0)    # where the cat was last put on screen
         self.dragged = False       # the last press turned into a drag (so it isn't a poke)
         self.speed = CAT_SPEED
         click = Gtk.GestureClick()
         click.connect("released", lambda *_: (self._cancel_scoot(), None if self.dragged else on_pet()))
         self.area.add_controller(click)
+        menu_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)   # right-click: Byte's menu
+        menu_click.connect("pressed", lambda _g, _n, x, y: self._menu(x, y))
+        self.area.add_controller(menu_click)
+        hold = Gtk.GestureLongPress(touch_only=True)                  # the same on a touch screen
+        hold.connect("pressed", lambda _g, x, y: self._menu(x, y))
+        self.area.add_controller(hold)
         carry = Gtk.GestureDrag()   # pick it up and put it somewhere else
         carry.connect("drag-begin", lambda *_: (setattr(self, "dragged", False), self._cancel_scoot()))
         carry.connect("drag-update", self._on_drag)
@@ -1590,6 +1966,7 @@ class Cat:
         self.choices = Gtk.Box(spacing=6, visible=False)
         self.bubble.append(top)
         self.bubble.append(self.choices)
+        overlay.add_overlay(self.door_area)            # under Byte: it walks in front of the door
         overlay.add_overlay(self.area)
         overlay.add_overlay(self.bubble)
         overlay.connect("get-child-position", self._place)
@@ -1613,6 +1990,11 @@ class Cat:
         if child is self.area:
             rect.x, rect.y, rect.width, rect.height = round(self.x), round(self.y), self.SIZE, self.SIZE
             self.placed_at = (rect.x, rect.y)
+            return True
+        if child is self.door_area:
+            d = self.door_size()
+            dx, dy = (self.door["x"], self.door["y"]) if self.door else (0, 0)
+            rect.x, rect.y, rect.width, rect.height = round(dx), round(dy), d, d
             return True
         if child is self.bubble:
             _min, nat = child.get_preferred_size()
@@ -1682,6 +2064,14 @@ class Cat:
         if kind == "outside":                      # remember the way out: it comes back the other way
             side = side or self.rng.choice(["left", "right"])
             self.exit_side = side
+            if self.doors():                       # by its little door: it walks to a spot on the
+                g = self.inset                     # floor on that side, and leaves from there
+                bx = g + 12 + self.SIZE * 0.95 if side == "left" else w - g - self.SIZE * 1.95 - 12
+                bx = min(max(bx, g + 8), max(g + 8, w - g - self.SIZE - 8))
+                self.away_until = time.monotonic() + self.rng.uniform(20, 60)
+                self.say(self.rng.choice(["Back in a bit.", "Going out for a stretch.", "I'll be right back."]), 4)
+                self.go(bx, h - self.SIZE - 6, "leaving")
+                return
             spot = cat_spot(kind, w, h, self.SIZE, self.rng, side=side)
         if spot is None:
             kind, spot = "floor", cat_spot("floor", w, h, self.SIZE, self.rng, inset=self.inset)
@@ -1692,23 +2082,132 @@ class Cat:
             self.back_at = time.monotonic() + self.rng.uniform(8, 16)
         self.go(*spot, "away" if kind == "outside" else kind)
 
+    # ---------- its little door: out and back in without popping up anywhere ----------
+    DOOR_PHASES = (("grow", 0.35), ("open", 0.4), ("walk", 0.8), ("close", 0.4), ("sink", 0.35))
+
+    def door_size(self):
+        return round(self.SIZE * 1.3)              # a door a bit taller than Byte (draw_door's is 84/130)
+
+    def doors(self):
+        return Gtk.Settings.get_default().get_property("gtk-enable-animations")
+
+    def _door_begin(self, way, bx, side):
+        """way "out": a door pops up beside Byte (on `side`, -1 left or 1 right), opens, Byte walks in,
+        and it closes and sinks away. way "in": the same the other way round, with Byte walking out to
+        bx. The door stands on Byte's floor."""
+        d = self.door_size()
+        dx = bx + self.SIZE / 2 + side * self.SIZE * 0.75 - d / 2
+        floor = self.y + self.SIZE * 125 / 130
+        self.door = {"way": way, "x": dx, "y": floor - d * 125 / 130, "t": time.monotonic(), "bx": bx,
+                     "cx": dx + d / 2 - self.SIZE / 2}
+        self.target, self.path = None, []
+        self.facing = side if way == "out" else -side
+        if way == "in":
+            self.x = self.door["cx"]
+        elif self.bubble.get_visible() and not self.asking:
+            self.until = time.monotonic()            # its goodbye fades as the door comes up
+            self._fade_bubble(self.until + 0.01)
+        self.door_area.set_visible(self.visible)
+        self._relayout()
+        self._ensure_frames()
+
+    def _door_phase(self, now=None):
+        """(phase, 0..1) of the door now, or (None, 1) when it's done."""
+        t = (now or self.door.get("now") or time.monotonic()) - self.door["t"]
+        for name, length in self.DOOR_PHASES:
+            if t < length:
+                return name, t / length
+            t -= length
+        return None, 1.0
+
+    def _door_look(self):
+        if not self.door:
+            return 0.0, 0.0
+        phase, f = self._door_phase()
+        opened = {"open": f, "walk": 1.0, "close": 1 - f}.get(phase, 0.0)
+        grow = {"grow": f, "sink": 1 - f, None: 0.0}.get(phase, 1.0)
+        return opened, grow
+
+    def _door_step(self, now):
+        """One frame of the door: Byte walks through it. Returns False once it's done."""
+        self.door["now"] = now                        # what's drawn this frame follows this time
+        phase, f = self._door_phase(now)
+        d = self.door
+        if phase is None:
+            self._door_end()
+            return False
+        before = phase in ("grow", "open")
+        if d["way"] == "out":
+            self.x = d["bx"] if before else d["cx"] if phase != "walk" else d["bx"] + (d["cx"] - d["bx"]) * f
+        else:
+            self.x = d["cx"] if before else d["bx"] if phase != "walk" else d["cx"] + (d["bx"] - d["cx"]) * f
+        if phase == "walk":
+            self.phase += 0.33
+        self._relayout()
+        self.door_area.queue_draw()
+        return True
+
+    def _door_end(self):
+        d, self.door = self.door, None
+        self.door_area.set_visible(False)
+        if d["way"] == "out":
+            self.gone, self.spot = True, "away"
+            self.area.set_can_target(False)
+        else:
+            self.x, self.gone, self.spot = d["bx"], False, "floor"
+            self.area.set_can_target(True)
+        self._relayout()
+
+    def _door_cancel(self):
+        """Something to say while it's on its way out: it stays (or pops back in)."""
+        if self.door:
+            self.door = None
+            self.door_area.set_visible(False)
+        self.gone = False
+        self.area.set_can_target(True)
+        self.spot = "floor"
+        self._relayout()
+
     def come_back(self, side=None):
-        """From outside: appear just past the edge across from the one it left by, and walk in (with
-        the see-through border: hop in from beside the app, so it's never cut off in mid-air)."""
+        """From outside: by its door if there's one (it opens on the far side from where it left, and
+        Byte walks out); without animations, or when it went off the edge, appear just past the edge
+        across from the one it left by, and walk in (with the see-through border: hop in from beside
+        the app, so it's never cut off in mid-air)."""
+        w, h = self.size()
+        if self.gone or self.door:
+            if self.door:
+                self.door = None
+            gone = getattr(self, "exit_side", None)
+            side = side or {"left": "right", "right": "left"}.get(gone) or self.rng.choice(["left", "right"])
+            self.away_until = 0.0
+            self.y = h - self.SIZE - 6
+            if not self.doors():
+                self.gone = False
+                self.area.set_can_target(True)
+                self.x = (self.inset + 12) if side == "left" else (w - self.inset - self.SIZE - 12)
+                self.spot = "floor"
+                self._relayout()
+                return
+            g = self.inset
+            bx = g + 12 + self.SIZE * 0.95 if side == "left" else w - g - self.SIZE * 1.95 - 12
+            bx = min(max(bx, g + 8), max(g + 8, w - g - self.SIZE - 8))
+            self.spot = "arriving"
+            self._door_begin("in", bx, -1 if side == "left" else 1)
+            return
         w, h = self.size()
         gone = getattr(self, "exit_side", None)
         side = side or {"left": "right", "right": "left"}.get(gone) or self.rng.choice(["left", "right"])
         spot = cat_spot("beside", w, h, self.SIZE, self.rng, side=side, inset=self.inset)
         self.x, self.y = spot or cat_spot("outside", w, h, self.SIZE, self.rng, side=side)
         if spot:
-            self.play("hop", 0.5)
+            self.play("hop", 0.7)
         self.away_until = 0.0
         self._relayout()
         self.go(*cat_spot("floor", w, h, self.SIZE, self.rng, inset=self.inset), "floor")
 
     def visit(self, widget):
         """Go and sit beside a row (in the margin when there's room, else on the floor below it)."""
-        if not self.visible or widget is None:
+        if not self.visible or widget is None or self.stay or self.door:
             return
         ok, b = widget.compute_bounds(self.overlay)
         if not ok:
@@ -1742,6 +2241,8 @@ class Cat:
     def pick_up(self):
         """Lifted by the pointer: it stops what it's doing, dangles and says so."""
         self.close_question()
+        if self.door or self.gone:                    # at its door: it stays here instead
+            self._door_cancel()
         self.held, self.target, self.path = True, None, []
         self.spot = "held"
         self.say(self.rng.choice(["Wheee!", "Whoa, up we go!", "Hehe, careful!", "Ooh! Where to?"]), 3)
@@ -1774,7 +2275,7 @@ class Cat:
             self.speed = CAT_SPEED * 2.6
             self.spot, self.path, self.target = "beside", [], (self.x, floor)
             if self.y < floor - 4:
-                self.play("hop", 0.5)
+                self.play("hop", 0.7)
         elif self.x < g - self.SIZE * 0.25 or self.x > w - g - self.SIZE * 0.75:
             self.spot, self.back_at = "peek", now + 40
         elif self.y < floor - 4 and box and (mid < box[0] or mid > box[0] + box[2]):
@@ -1782,7 +2283,7 @@ class Cat:
         elif self.y < floor - 4:
             self.speed = CAT_SPEED * 2.6              # a quick drop to the floor
             self.spot, self.path, self.target = "floor", [], (self.x, floor)
-            self.play("hop", 0.5)
+            self.play("hop", 0.7)
         else:
             self.spot = "floor"
         self._ensure_frames()
@@ -1790,11 +2291,16 @@ class Cat:
 
     def passthrough(self, on):
         """While a row is dragged, the cat mustn't catch the drop."""
-        self.area.set_can_target(not on)
+        self.area.set_can_target(not on and not self.gone)
+
+    def _menu(self, x, y):
+        self._cancel_scoot()
+        if self.on_menu and not self.held:
+            self.on_menu(x, y)
 
     def _arm_scoot(self):
         self._cancel_scoot()
-        if not self.asking:                           # not while it's asking you something
+        if not (self.asking or self.menu_open):                           # not while it's asking you something
             self.scoot_timer = GLib.timeout_add(1200, self._scoot)
 
     def _cancel_scoot(self):
@@ -1937,13 +2443,39 @@ class Cat:
         self.say(cat_line(kind, self.now(), self.turn), 10)
 
     def set_badge_count(self, n):
-        self.tip_base = f"Byte, the launcher's buddy. 🏅 {n}/{len(BADGES)} badges. Click to say hi."
+        self.tip_base = (f"Byte, the launcher's buddy. 🏅 {n}/{len(BADGES)} badges. Click to say hi, "
+                         "right-click for more.")
         self.area.set_tooltip_text(self.tip_base)
 
     # ---------- moving ----------
     def asleep(self):
+        """At night (23:00 to 6:00) and during a nap; "Wake up" keeps it up a while."""
+        now = time.monotonic()
+        if now < self.nap_until:
+            return True
+        if now < self.awake_until:
+            return False
         h = self.now().hour
         return h >= 23 or h < 6
+
+    def nap(self, minutes=20):
+        self.close_question()
+        self.nap_until, self.awake_until = time.monotonic() + minutes * 60, 0.0   # (after its walk, if any)
+        if not self.was_asleep:
+            self.rest, self.slept_at, self.was_asleep = self.rng.choice(["melt", "lie"]), time.monotonic(), True
+        self.say(self.rng.choice(["A little nap, then. Wake me any time.", "Zzz… Just resting my eyes.",
+                                  "Nap time. Right-click me to wake me up."]), 5)
+        self.area.queue_draw()
+
+    def wake(self):
+        """From a nap, or at night for the next half hour."""
+        self.nap_until = 0.0
+        h = self.now().hour
+        if h >= 23 or h < 6:                          # at night: up for half an hour
+            self.awake_until = time.monotonic() + 30 * 60
+        self.was_asleep = False                       # (no second stretch from the idle check)
+        self.react("stretch", self.rng.choice(["I'm up! What did I miss?", "Morning! Or whatever time it is.",
+                                               "Awake and ready."]), 5)
 
     def play(self, kind, length):
         """Start one of the small moves: blink, wink, hop, wave, tail, ear, look, nod."""
@@ -1961,6 +2493,7 @@ class Cat:
         now = time.monotonic()
         dt, self.last_frame = min(0.1, now - self.last_frame), now
         self.anims = [a for a in self.anims if now - a[0] < a[1]]
+        door = self.door is not None and self._door_step(now)
         if self.target:
             self.x, self.y, arrived = cat_step((self.x, self.y), self.target, dt, self.speed)
             self.phase += dt * 11
@@ -1968,6 +2501,9 @@ class Cat:
                 self._next_leg()
                 if not self.target:
                     self.speed = CAT_SPEED
+                    if self.spot == "leaving":         # at the spot it leaves from: out by the door
+                        side = -1 if getattr(self, "exit_side", "left") == "left" else 1
+                        self._door_begin("out", self.x, side)
             self._relayout()
         if self._turning():                            # the eyes turn smoothly, then the timer can stop
             t, k = self.gaze_target(), min(1.0, dt * 12)
@@ -1978,7 +2514,7 @@ class Cat:
         else:
             turning = False
         self.area.queue_draw()
-        if self.anims or self.target or self.held or turning:
+        if self.anims or self.target or self.held or turning or door or self.door:
             return True
         self.timers = [t for t in self.timers if t[0] != "frame"]
         return False
@@ -1991,9 +2527,25 @@ class Cat:
         p["look"], p["look_y"] = self.gaze             # toward the pointer (walking looks ahead instead)
         p["t"] = time.monotonic()
         p["sleep"] = self.asleep() and not self.anims and not self.target
-        if not p["sleep"] and self.now().hour == 22:   # the hour before its nap: heavy eyelids
-            p["eyes"] = "sleepy"
+        if p["sleep"]:                                # resting: it settles down over a moment
+            anim = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+            p[self.rest] = min(1.0, (time.monotonic() - self.slept_at) / 0.8) if anim else 1.0
+            if p[self.rest] < 1:
+                self._ensure_frames()
         p["step"] = self.phase if self.target and self.speed == CAT_SPEED else None   # walking, not falling
+        if self.gone:
+            p["alpha"] = 0.0
+        if self.door:                                 # walking through its door: fading and shrinking
+            phase, f = self._door_phase()
+            inside = {"walk": f, "close": 1.0, "sink": 1.0, None: 1.0}.get(phase, 0.0)
+            if self.door["way"] == "in":
+                inside = {"walk": 1 - f, "close": 0.0, "sink": 0.0, None: 0.0}.get(phase, 1.0)
+            p["shade"] = inside                        # going dark like a shadow, then gone
+            p["alpha"], p["shrink"] = 1 - max(0.0, (inside - 0.55) / 0.45), 0.08 * inside
+            if phase == "walk":
+                p["step"] = self.phase
+        if not p["sleep"] and self.now().hour == 22:   # the hour before its nap: drowsy, content
+            p["eyes"], p["blush"] = "sleepy", 0.7
         if self.typing:                                # talking: lip sync with the typing
             p["mouth"] = "meow" if getattr(self, "talk", False) else "w"
         if self.held:                                  # carried: wide eyes, perked ears, a swinging tail
@@ -2012,13 +2564,14 @@ class Cat:
             elif kind == "wink":
                 p["blink_r"] = min(1.0, bump * 1.6); p["mouth"] = "smile"
             elif kind == "hop":
-                p["hop"] = bump; p["mouth"] = "smile"; p["blush"] = True
-                p["eyes"] = "happy"; p["squash"] = -0.5 * bump; p["ears"] = 0.6
+                p["hop"], p["squash"] = hop_curve(f); p["mouth"] = "smile"; p["blush"] = True
+                p["eyes"] = "happy"; p["ears"] = 0.6
             elif kind == "badge":                      # a badge: super excited, with sparkles all around
-                p["hop"] = bump; p["squash"] = -0.5 * bump; p["eyes"] = "star"; p["mouth"] = "smile"
+                p["hop"], p["squash"] = hop_curve(f); p["eyes"] = "star"; p["mouth"] = "smile"
                 p["blush"] = 1.0; p["ears"] = 1.0; p["sparkle"] = True
             elif kind == "tada":                       # ta-da: arms up, super happy, a little hop
                 p["tada"] = True; p["hop"] = 0.5 * bump; p["squash"] = -0.2 * bump; p["eyes"] = "happy"
+                p["sway"] = tada_sway(f)
                 p["blush"] = 1.0; p["sparkle"] = f < 0.8
             elif kind == "angry":                      # hmph: a frown, arms down, a little shake
                 p["eyes"] = "angry"; p["blush"] = 0.0; p["tilt"] = 0.05 * math.sin(f * 6 * math.pi)
@@ -2042,6 +2595,16 @@ class Cat:
                 p["eyes"] = "love"; p["mouth"] = "smile"; p["blush"] = True; p["tail"] = math.sin(f * 6 * math.pi) * 0.6
             elif kind == "surprise":                   # something went wrong: scared, hands up
                 p["mouth"] = "o"; p["eyes"] = "scared"; p["squash"] = 0.15 * bump
+            elif kind == "stretch":                    # a big stretch, eyes shut, then a happy look
+                p["reach"] = math.sin(math.pi * min(1.0, f / 0.8))
+                if f < 0.75:
+                    p["blink_l"] = p["blink_r"] = 1.0
+                else:
+                    p["eyes"] = "happy"; p["blush"] = 0.6
+            elif kind == "scratch":                    # a hand rubbing the side of its head
+                p["scratch"] = 1.0 if 0.08 < f < 0.92 else 0.0; p["blink_l"] = 1.0; p["blush"] = 0.6
+            elif kind == "snuggle":                    # something it likes: leaning in, hugging itself
+                p["snuggle"] = bump; p["eyes"] = "happy"; p["blush"] = 0.8
         return p
 
     def _idle(self):
@@ -2049,8 +2612,15 @@ class Cat:
         and let the bubble fade when its time is up."""
         now = time.monotonic()
         w, h = self.size()
-        if self.held:                                 # being carried: nothing else for now
+        if self.held or self.menu_open or self.door:  # carried, its menu open, or at its door: stay put
+            self._fade_bubble(now)
             return True
+        asleep = self.asleep()
+        if asleep and not self.was_asleep:            # falling asleep: it rests one of two ways
+            self.rest, self.slept_at = self.rng.choice(["melt", "lie"]), now
+        elif self.was_asleep and not asleep and not self.gone:
+            self.play("stretch", 1.8)                 # waking up: a big stretch
+        self.was_asleep = asleep
         if self.asking:                               # a question is up: stay put and quiet
             if now > self.until:
                 self.close_question()
@@ -2077,21 +2647,31 @@ class Cat:
                 self.play("blink", 0.18)
             elif r < 0.25:
                 self.play(self.rng.choice(["tail", "ear", "look", "wink"]), 1.0)
+            elif r < 0.256:
+                self.play("stretch", 1.8)
+            elif r < 0.266:
+                self.play("scratch", 1.6)
             talking = self.bubble.get_visible()      # until it has faded out completely
             if talking:                               # it waits until it's done talking: walking text
                 pass                                  # is hard to read
+            elif self.stay:                           # "Stay here": no wandering off on its own
+                pass
             elif self.spot in ("row", "peek") and now > self.back_at:
                 self.wander("floor")
             elif now > self.next_move:
                 self.next_move = now + self.rng.uniform(25, 60)
                 self.wander()
-        if now > self.until and self.bubble.get_visible() and not self.bubble.has_css_class("faded"):
-            self.bubble.add_css_class("faded")
-            GLib.timeout_add(450, lambda: (now > self.until and self.bubble.set_visible(False)) and False)
+        self._fade_bubble(now)
         if now > self.next_talk and self.spot != "away":
             self.next_line()
         self.area.queue_draw()
         return True
+
+    def _fade_bubble(self, now):
+        """Once its time is up, the bubble fades out."""
+        if now > self.until and self.bubble.get_visible() and not self.bubble.has_css_class("faded"):
+            self.bubble.add_css_class("faded")
+            GLib.timeout_add(450, lambda: (now > self.until and self.bubble.set_visible(False)) and False)
 
     def start(self):
         if not any(t[0] == "idle" for t in self.timers):
@@ -2104,6 +2684,8 @@ class Cat:
         sense for the old edges, go back to the floor (put it there at once while hidden)."""
         w, h = self.size()
         mid, g = self.x + self.SIZE / 2, self.inset
+        if self.gone or self.door:                    # out by its door (or at it): it comes back by one
+            return
         if self.held or self.asking or not (self.spot in ("beside", "peek", "away") or mid < g or mid > w - g):
             return
         if self.visible:
@@ -2113,6 +2695,8 @@ class Cat:
             self.spot, self.target, self.path, self.away_until = "floor", None, [], 0.0
 
     def stop(self):
+        if self.door:                                 # hidden mid-door: as if it had finished
+            self._door_end()
         for _name, tid in self.timers:
             GLib.source_remove(tid)
         self.timers = []
@@ -2127,6 +2711,7 @@ class Cat:
     def set_visible(self, on):
         self.visible = on
         self.area.set_visible(on)
+        self.door_area.set_visible(on and self.door is not None)
         self.bubble.set_visible(on and time.monotonic() < self.until)
         if not on:
             self.stop()
@@ -2135,9 +2720,13 @@ class Cat:
         """Say `text` with a little move. From outside it comes back first, so nothing is missed."""
         if self.spot == "away":
             self.come_back()
+        elif self.spot == "leaving" or (self.door and self.door["way"] == "out"):
+            self._door_cancel()                       # on its way out: it stays to say it
+            self.target, self.path = None, []
         self.say(text, hold)
-        self.play(move, {"blink": 0.18, "hop": 0.5, "wave": 1.1, "nod": 0.5, "badge": 1.4, "tada": 1.6,
-                         "angry": 1.6, "surprise": 1.2}.get(move, 0.8))
+        self.play(move, {"blink": 0.18, "hop": 0.7, "wave": 1.1, "nod": 0.5, "badge": 1.4, "tada": 1.6,
+                         "angry": 1.6, "surprise": 1.2, "stretch": 1.8, "scratch": 1.6,
+                         "snuggle": 2.0}.get(move, 0.8))
 
 
 class Window(Adw.ApplicationWindow):
@@ -2161,6 +2750,7 @@ class Window(Adw.ApplicationWindow):
         self._region_rects = None    # ... made of these
         self._watch_prev = None      # the last kitty snapshot (None until kitty answers)
         self._watch_busy = False     # a `kitty @ ls` is running in the worker thread
+        self._open_tags = set()      # the saved sessions running in the launcher's kitty window
         self._watch_skip = 0         # ticks to skip after kitty didn't answer (back off)
         self._watch_said = 0.0       # when Byte last commented on the terminal
         self._pending_sound = None   # (name, timer) of the one extra sound an action may add
@@ -2195,6 +2785,15 @@ class Window(Adw.ApplicationWindow):
         badges = Gio.SimpleAction.new("badges", None)
         badges.connect("activate", lambda *_: self._show_badges())
         self.add_action(badges)
+        for name, cb in (("byte-tip", lambda: self._byte_says("tip")), ("byte-joke", lambda: self._byte_says("joke")),
+                         ("byte-nap", lambda: self.cat.nap()), ("byte-wake", lambda: self.cat.wake()),
+                         ("byte-hide", self._hide_byte)):
+            a = Gio.SimpleAction.new(name, None)
+            a.connect("activate", lambda *_a, cb=cb: cb())
+            self.add_action(a)
+        stay = Gio.SimpleAction.new_stateful("byte-stay", None, GLib.Variant("b", settings.get("cat_stay") is True))
+        stay.connect("change-state", self._stay_changed)
+        self.add_action(stay)
         again = Gio.SimpleAction.new("tips-again", None)
         again.connect("activate", lambda *_: (save_setting("tips_seen", []),
                                               self._toast("Tips will show again, each once")))
@@ -2252,6 +2851,8 @@ class Window(Adw.ApplicationWindow):
         self.cat.list_box = self._list_box
         self.cat.on_moved = self._update_input_region
         self.cat.on_lift = lambda: self._sound("curious")
+        self.cat.on_menu = self._byte_menu
+        self.cat.stay = settings.get("cat_stay") is True
         self.cat.set_badge_count(len(self._badges()))
         self.cat.set_visible(self.cat_on)
         if self.cat_on:
@@ -2455,7 +3056,7 @@ class Window(Adw.ApplicationWindow):
             return
         rects = click_rects((card.get_x(), card.get_y(), card.get_width(), card.get_height()),
                             (stage.get_x(), stage.get_y()), self.get_surface_transform(),
-                            (self.cat.x, self.cat.y) if self.cat_on else None, Cat.SIZE,
+                            (self.cat.x, self.cat.y) if self.cat_on and not self.cat.gone else None, Cat.SIZE,
                             self.cat.bubble_box if self.cat_on and self.cat.asking else None, RESIZE_GRIP)
         sx, sy = self.get_surface_transform()
         rects += [(math.floor(x + sx), math.floor(y + sy), math.ceil(w), math.ceil(h)) for x, y, w, h in self._toast_boxes()]
@@ -2505,6 +3106,7 @@ class Window(Adw.ApplicationWindow):
         self.play_btns = []
         self.star_btns = []
         self.rows = []
+        self.row_subs = []       # each row's own subtitle (_mark_open puts "● Open in kitty" before it)
         self.checked = set()
         self.ticks = []
         n = len(self.sessions)
@@ -2527,10 +3129,10 @@ class Window(Adw.ApplicationWindow):
         for i, s in enumerate(self.sessions):
             kind = s.get("kind", "claude")
             exists = folder_ok(s["folder"])
+            sub = row_subtitle(s) if exists else f"Folder not found: {short_path(s['folder'])}"
             row = Adw.ActionRow(title=GLib.markup_escape_text(s.get("name") or Path(s["folder"]).name),
-                                subtitle=GLib.markup_escape_text(
-                                    row_subtitle(s) if exists else f"Folder not found: {short_path(s['folder'])}"),
-                                subtitle_lines=1, title_lines=1)
+                                subtitle=GLib.markup_escape_text(sub), subtitle_lines=1, title_lines=1)
+            self.row_subs.append(sub)
             if not exists:
                 row.add_css_class("error")
             tick = Gtk.CheckButton(valign=Gtk.Align.CENTER,
@@ -2716,8 +3318,9 @@ class Window(Adw.ApplicationWindow):
 
     # ---------- Byte watches the launcher's kitty window ----------
     def _watch_tick(self):
-        """Every 2 s: ask the launcher's kitty window what its tabs are doing (in a worker thread)."""
-        if not (self.cat_on and self.watch_on) or self._watch_busy:
+        """Every 2 s: ask the launcher's kitty window what its tabs are doing (in a worker thread), for
+        Byte's comments and, in kitty mode, to mark the rows whose session is open there."""
+        if not ((self.cat_on and self.watch_on) or self.mode == "kitty") or self._watch_busy:
             return True
         if self._watch_skip:
             self._watch_skip -= 1
@@ -2727,20 +3330,25 @@ class Window(Adw.ApplicationWindow):
                  for e in self.sessions}
 
         def ask():
-            snap = None
+            snap = tags = None
             try:
                 r = subprocess.run([KITTY, "@", "--to", KITTY_SOCK, "ls"], capture_output=True, timeout=2)
                 if r.returncode == 0:
-                    snap = parse_kitty_ls(json.loads(r.stdout or b"[]"), names)
+                    data = json.loads(r.stdout or b"[]")
+                    snap, tags = parse_kitty_ls(data, names), kitty_tagged(data)
             except (OSError, ValueError, subprocess.TimeoutExpired):
                 pass
-            GLib.idle_add(self._watch_apply, snap)
+            GLib.idle_add(self._watch_apply, snap, tags)
         threading.Thread(target=ask, daemon=True).start()
         return True
 
-    def _watch_apply(self, snap):
-        """Back on the main thread: compare with the last snapshot and let Byte react."""
+    def _watch_apply(self, snap, tags=None):
+        """Back on the main thread: mark the rows whose session is open (`tags`, from kitty_tagged),
+        compare with the last snapshot and let Byte react."""
         self._watch_busy = False
+        if set(tags or ()) != self._open_tags:
+            self._open_tags = set(tags or ())
+            self._mark_open()
         if snap is None:                      # no launcher kitty window: ask less often
             self._watch_prev, self._watch_skip = None, 4
             return False
@@ -2764,6 +3372,9 @@ class Window(Adw.ApplicationWindow):
         """Poking Byte: it wobbles and giggles, then asks what it can do (a tip, a joke, your badges).
         A few pokes in a row and it has a giggle fit; keep going and it frowns. Ten pokes in all earn a secret badge."""
         now = time.monotonic()
+        if self.cat.nap_until > now:                   # a poke ends a nap
+            self.cat.wake()
+            return
         self._pokes = [t for t in getattr(self, "_pokes", []) if now - t < 6] + [now]
         if getattr(self, "_talk_timer", 0):            # a quick poke after a poke: no late gesture
             GLib.source_remove(self._talk_timer)       # over the frown or the giggle fit
@@ -2803,6 +3414,55 @@ class Window(Adw.ApplicationWindow):
                          else self.cat.rng.choice(CAT_JOKES), 12, typed=True)
         self.cat.ask(f"{name} What can I do for you?", [("A tip", tip), ("A joke", joke),
                                                          ("My badges", self._show_badges)])
+
+    def _byte_says(self, kind):
+        self._sound("chatter")
+        now = int(time.monotonic())
+        if kind == "joke" and self.cat.rng.random() < 0.5:
+            text = self.cat.rng.choice(CAT_JOKES)
+        else:
+            text = cat_line(kind, self.cat.now(), now)
+        self.cat.close_question()
+        self.cat.react("wave", text, 14)
+
+    def _byte_menu(self, x, y):
+        """Byte's own menu, on a right-click (or a long press): things to ask it, and how it behaves."""
+        menu, talk, how = Gio.Menu(), Gio.Menu(), Gio.Menu()
+        talk.append("Tell me a tip", "win.byte-tip")
+        talk.append("Tell me a joke", "win.byte-joke")
+        talk.append("Badges…", "win.badges")
+        how.append(*(("Wake up", "win.byte-wake") if self.cat.asleep() else ("Take a nap", "win.byte-nap")))
+        how.append("Stay here", "win.byte-stay")
+        how.append("Hide Byte", "win.byte-hide")
+        menu.append_section(None, talk)
+        menu.append_section(None, how)
+        pop = getattr(self, "_byte_pop", None)
+        if pop is None:
+            pop = self._byte_pop = Gtk.PopoverMenu(has_arrow=True, position=Gtk.PositionType.TOP)   # Byte is
+                                                       # mostly low in the window: up over the list
+            pop.set_parent(self.cat.area)
+            pop.connect("closed", lambda *_: setattr(self.cat, "menu_open", False))
+            self.connect("destroy", lambda *_: pop.unparent())
+        pop.set_menu_model(menu)
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = int(x), int(y), 1, 1
+        pop.set_pointing_to(rect)
+        if self.cat.area.get_mapped():                 # (a window built for a test isn't on screen)
+            self.cat.menu_open = True                  # it stays put (once it's where it was going)
+            self.cat.close_question()
+            self.cat.until = 0.0                       # and its bubble makes way for the menu
+            self.cat.bubble.set_visible(False)
+            pop.popup()
+
+    def _stay_changed(self, act, value):
+        act.set_state(value)
+        self.cat.stay = value.get_boolean()
+        save_setting("cat_stay", self.cat.stay)
+        self._say("nod", "Okay, I'll stay right here." if self.cat.stay else "Okay, I'll wander about again.")
+
+    def _hide_byte(self):
+        self.lookup_action("cat").change_state(GLib.Variant("b", False))
+        self._toast("Byte is hidden. ☰ → Byte brings it back.")
 
     def _offer(self, key, text, choices):
         """A Clippy-style offer: the cat asks, with buttons, at the moment it's useful. Off with Tips.
@@ -2898,7 +3558,7 @@ class Window(Adw.ApplicationWindow):
         if sum(1 for s in self.sessions if s.get("star")) >= 5:
             awarded = self._award("collector") or awarded
         if not awarded and not self._tip("star", "favorites stay at the top. Ctrl+Shift+Enter opens them all."):
-            self._say("hop", f"★ Ooh, {name} is a favorite now!")
+            self._say("snuggle", f"★ Ooh, {name} is a favorite now!")
 
     def _ticked(self):
         """The ticked entries (not positions), taken before the list changes order."""
@@ -3007,7 +3667,7 @@ class Window(Adw.ApplicationWindow):
                 awarded = self._award("collector") or awarded
         name = moved.get("name") or short_path(moved["folder"])
         if not awarded and not self._tip("drag-star", "drag a row into Favorites to star it, or out to unstar it."):
-            self._say("hop" if moved.get("star") else "ear", f"★ {name} is a favorite now!" if moved.get("star")
+            self._say("snuggle" if moved.get("star") else "ear", f"★ {name} is a favorite now!" if moved.get("star")
                       else f"Removed {name} from favorites.")
         return False
 
@@ -3058,6 +3718,7 @@ class Window(Adw.ApplicationWindow):
         act.set_state(value)
         self.mode = value.get_string()
         save_mode(self.mode)
+        self._open_tags, self._watch_skip = set(), 0   # ask kitty afresh before marking rows again
         modes = self._stats().get("modes", [])
         if self.mode not in modes:
             self._set_stat("modes", modes + [self.mode])
@@ -3078,18 +3739,34 @@ class Window(Adw.ApplicationWindow):
         self.open_btn.set_tooltip_text(f"Open {target}  (Ctrl+Enter)\n{help_}")
         if getattr(self, "select_btn", None):
             self.select_btn.set_label("Clear" if n and n == len(self.sessions) else "Select all")
+        self._mark_open()
+
+    def _mark_open(self):
+        """In kitty mode, a row whose saved session is running in the launcher's kitty window says so,
+        and its ▶ switches to that tab (kitty_attach). Its tooltip says which it does."""
         how = "as a new tab in your kitty window" if self.mode == "kitty" else "in its own new window"
-        for b in self.play_btns:
-            b.set_tooltip_text(f"Open this one now, {how}")
+        open_tags = getattr(self, "_open_tags", set()) if self.mode == "kitty" else set()
+        for i, b in enumerate(self.play_btns):
+            s = self.sessions[i] if i < len(self.sessions) else {}
+            is_open = bool(open_tags) and session_tag(s) in open_tags
+            b.set_tooltip_text("It's open in your kitty window: switch to its tab" if is_open
+                               else f"Open this one now, {how}")
+            if i < len(self.rows) and i < len(getattr(self, "row_subs", [])):
+                base = self.row_subs[i]
+                self.rows[i].set_subtitle(GLib.markup_escape_text(("● Open in kitty · " if is_open else "") + base))
 
     def _launch(self, i):
         s = self.sessions[i]
         if i < len(self.play_btns):
             self._animate(self.play_btns[i], "press", 260)
-        errs = kitty_attach([s]) if self.mode == "kitty" else [e for e in [launch(s)] if e]
+        switched = []
+        errs = kitty_attach([s], switched) if self.mode == "kitty" else [e for e in [launch(s)] if e]
         name = s.get("name") or short_path(s["folder"])
         if errs:
             self._toast(errs[0])
+            return
+        if switched:
+            self._say("nod", f"{name} is already open in kitty, so I switched to its tab.")
             return
         awarded = self._count_opens([s])
         self._sound("open")
@@ -3160,14 +3837,23 @@ class Window(Adw.ApplicationWindow):
             picked = [self.sessions[i] for i in sorted(self.checked)] or list(self.sessions)
         if not picked:
             return
+        switched = []
         if self.mode == "kitty":
-            errs, what = kitty_attach(picked), f"Added {len(picked)} tabs to kitty"
+            errs = kitty_attach(picked, switched)
+            picked = [s for s in picked if not any(s is x for x in switched)]
+            what = f"Added {len(picked)} tab{'' if len(picked) == 1 else 's'} to kitty"
+            if switched:
+                what += f" ({len(switched)} already open)"
         elif self.mode == "tabs":
             errs, what = launch_tabs(picked), f"Opened {len(picked)} tabs in one window"
         else:
             errs, what = [e for e in (launch(s) for s in picked) if e], f"Opened {len(picked)} windows"
         if errs:
             self._toast(errs[0])
+            return
+        if not picked:
+            self._say("nod", "It's already open in kitty, so I didn't open it again." if len(switched) == 1
+                      else f"All {len(switched)} are already open in kitty, so I didn't open them again.")
             return
         awarded = self._count_opens(picked)
         self._sound("open")
