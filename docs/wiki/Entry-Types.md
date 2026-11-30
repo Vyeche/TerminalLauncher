@@ -68,7 +68,9 @@ The ID is whatever you'd pass to resume the session by hand: `claude --resume <I
 `omp --resume <ID>` or `opencode --session <ID>`. Leave it empty to start a new session each time
 you open the entry.
 
-Resuming a session that is already open somewhere else opens a second copy of it. The row's second
+Resuming a session that is already open somewhere else opens a second copy of it, except in
+**My kitty window** mode: if the session is running in the launcher's kitty window, ▶ switches to
+its tab instead (see [Open in](Open-In-Modes#my-kitty-window)). The row's second
 line shows the first 8 characters of the ID, or *new session*.
 
 ## Start from a recent Claude session

@@ -35,6 +35,15 @@ kitty @ --to unix:@claude-launcher-kitty launch --type=tab --cwd <folder> bash -
 - The socket is called `claude-launcher-kitty` because the app used to be called Claude Launcher.
   The name stays, so a kitty window the old version opened keeps getting the new tabs, and scripts
   that look for the window by that name keep working.
+- **A session that's already open isn't opened twice.** An entry with a session ID marks its tab
+  while the agent runs (a kitty user variable, `tl_entry`, holding a hash of the agent and the ID,
+  not the ID itself). If that tab is still there, ▶ switches to it instead of opening a second copy,
+  and Byte says so. **Add 3 to kitty**, **Add all to kitty** and start at login skip it too. Once
+  the agent exits the mark is cleared, so the next ▶ resumes it again. While it's open, its row
+  says **● Open in kitty** and its ▶ tooltip says it switches to the tab (the window checks every
+  2 seconds, with the same read-only `kitty @ ls` Byte uses, even with Byte's watching off). Entries without a session ID
+  (a new session, *Terminal only*, *Run a command*) always get a new tab. Tabs opened before this
+  change aren't marked.
 - Tabs get no fixed title, so each agent's own live title shows on its tab. Claude Code is given the
   entry's name (`--name`, if your version knows it), so its tab shows that name, with Claude's
   working spinner.

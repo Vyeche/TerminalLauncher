@@ -17,7 +17,7 @@ the video, on a HIDDEN Xvfb display with a made-up list in a throwaway home fold
   favorites  docs/images/gifs/favorites.gif  (☆ on a row: it pops, glows and moves up; then another
                                               row is dragged into Favorites; checks both got starred)
   cat        docs/images/gifs/cat.gif    (Byte roams: along the floor and up into the right margin, a
-                                          pet, then out past an edge and back in)
+                                          pet, then out by its little door and back in by another)
   tour       WORK_DIR/tour.mkv + tour.json at 2x scale, for tools/compose_tour.py: captions, clicks,
              drags and the sounds the app asked for, each with its time in the take
 
@@ -904,7 +904,7 @@ def margin_spot(r, side="right", rise=200):
 
 def scene_cat(r):
     """Byte roams: along the floor and up into the right margin, a pet (wink and a line), then out
-    past the right edge and back in from the left."""
+    by its little door on the right and back in by one on the left."""
     r.start(SESSIONS[:7])
     mkv = os.path.join(r.work, "cat.mkv")
     rec, start = r.record(mkv)

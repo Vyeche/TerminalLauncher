@@ -1,10 +1,11 @@
 # Byte and badges
 
-Byte is a soft marshmallow buddy: a round top flowing into a soft, slightly pear-shaped body, little
-soft arms, chubby legs, big eyes and no mouth. It lives in the launcher's window. You never have to play with it or look after it: it's just there,
+Byte is a soft marshmallow buddy, drawn from the owner's own pencil sketch: a round dome of a head,
+sloping shoulders with little mitten arms, a soft pear-shaped body, two short legs under a round
+scoop, big oval eyes and no mouth. It lives in the launcher's window. You never have to play with it or look after it: it's just there,
 and it does little things. (Until November 2026 Byte was a ginger cat.)
 
-![Byte walks along the bottom of the window, climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "I'll be right back." and walks out of the right edge, then comes back in from the left](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/gifs/cat.gif)
+![Byte walks along the bottom of the window, climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "I'll be right back." and walks out of the right edge, then comes back in from the left (recorded before its little door)](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/gifs/cat.gif)
 
 ## Where it goes
 Byte floats over the window and moves around on its own, every half a minute or so:
@@ -14,9 +15,12 @@ Byte floats over the window and moves around on its own, every half a minute or 
 - **peeking in** from the left or right edge, half outside the window;
 - **beside the window**: out in the see-through border on the left or right, if you turn it on
   (see below);
-- **outside**: without the see-through border, it walks off one edge ("Going out for a stretch.")
-  and comes back 20 to 60 seconds later from the other one ("Back! I saw a bird."). If it has something to tell you meanwhile, it
-  comes straight back.
+- **outside, by its little door**: it walks to one side of the floor ("Going out for a stretch."),
+  a small lilac door pops up beside it and opens, Byte steps in (fading as it goes), and the door
+  closes and sinks away. 20 to 60 seconds later a door pops up on the other side and Byte walks out
+  ("Back! I saw a bird."). If it has something to tell you meanwhile, it comes straight back (and
+  if it's only on its way out, it stays). With your desktop's animations off there's no door: it
+  steps off one edge and is back at the other.
 
 It walks along the floor and climbs straight up the margins and edges, so it never walks across your
 list. Only Byte itself catches clicks: the space around it and its speech bubble let them
@@ -47,7 +51,10 @@ A few things come with it, because the desktop still sees one bigger window:
 
 ## What it does
 - **Moves on its own:** it blinks every few seconds, and now and then winks, swings its arms, gives a
-  little wave or looks around. From 11 at night to 6 in the morning it naps (*z z z*) between reactions.
+  little wave or looks around, and once in a while it has a big **stretch** or **scratches its head**.
+  From 11 at night to 6 in the morning (and when you ask it to nap) it **rests** (*z z z*) between
+  reactions: it either melts flat like a warm marshmallow or lies down on its side, and when it wakes
+  up it stretches.
 - **Says something:** when the window opens it says good morning (or afternoon, or evening) with
   today's date. After that, every 45 seconds or so, the next of these:
   - a **word of the day**: a computing word explained plainly, like *daemon* or *pipe*;
@@ -57,6 +64,11 @@ A few things come with it, because the desktop still sees one bigger window:
 - **Poke it** (click): it wobbles on its feet, giggles and asks "What can I do for you?" with buttons
   **A tip**, **A joke** and **My badges**; its answer types out with a little chatter while it
   gestures. Poke it three times in a row and it has a giggle fit, with heart eyes. **×** closes the question.
+- **Right-click it** (or press and hold on a touch screen) for its menu: **Tell me a tip**,
+  **Tell me a joke**, **Badges…**, **Take a nap** (it sleeps for 20 minutes, or until you poke it;
+  at night the same item says **Wake up** and keeps it up for half an hour), **Stay here** (it stops
+  wandering off on its own and visiting rows, until you untick it; it still makes room when the
+  pointer rests on it) and **Hide Byte** (**☰ → Byte** brings it back).
 - **Pick it up and move it:** drag Byte with the mouse ("Wheee!", and a curious "ooo?"; it dangles with wide eyes, arms up and legs kicking). Let
   go in the empty space beside the list and it sits there; at the window's edge it hangs and peeks;
   out in the see-through border it drops to the bottom and sits beside the app; over the list or in mid-air it drops quickly to the floor. Then it stays put for about 40 seconds
@@ -79,7 +91,7 @@ A few things come with it, because the desktop still sees one bigger window:
     talks; legs that walk, tuck in for a hop and kick when it's carried; squash and stretch when it
     hops. While it asks something, it sits still and
   keeps quiet until you answer or close it.
-- **Reacts** to what you do: a hop and a blush when a terminal becomes a favorite, a wave when
+- **Reacts** to what you do: a happy snuggle (it leans in and hugs itself) when a terminal becomes a favorite, a wave when
   something opens, a nod when a dragged row lands, a little arm flick when you unstar one. The one-time
   tips come from Byte too (they start with *Psst*).
 
@@ -107,7 +119,9 @@ is on by default for bash, zsh and fish. Byte names a tab after the list entry w
 else after the folder. It shows only a command's name and subcommand (`npm test`, `git push`), never
 the rest of the line, keeps nothing, and never sends anything anywhere. Other kitty windows, GNOME
 Terminal and COSMIC Terminal aren't watched (they can't be asked). **☰ → Byte watches my kitty tabs**
-turns it off; `--dry-run` never watches.
+turns Byte's comments off; `--dry-run` never watches. In **My kitty window** mode the launcher keeps
+asking anyway, only to mark the rows whose session is open there
+([Open in](Open-In-Modes#my-kitty-window)).
 
 The words, jokes and tips are built into the launcher: it never goes online. That's also why it
 doesn't show the weather.
@@ -138,7 +152,7 @@ Opening only counts for real opens, not with `--dry-run`. Badges and their count
 `settings.json` ([Files and settings](Files-and-Settings#settingsjson)).
 
 ## Turning it off
-**☰ → Byte** hides it, and its timers stop. **☰ → Byte can leave the window** (off by default)
+**☰ → Byte** (or **Hide Byte** in its right-click menu) hides it, and its timers stop. **☰ → Byte can leave the window** (off by default)
 lets it sit outside the app. Sounds have their own switch (**☰ → Sounds**),
 and Byte follows your desktop's animation setting: with animations off it sits still and only
 talks.

@@ -98,6 +98,7 @@ It's written whenever you change **Open in**. The other keys:
 | `cat` | **☰ → Byte**; missing means shown |
 | `watch` | **☰ → Byte watches my kitty tabs**; missing means on |
 | `outside` | **☰ → Byte can leave the window** (the see-through border); missing means off |
+| `cat_stay` | **Stay here** in Byte's right-click menu; missing means it wanders |
 | `badges` | the badges you've found, with the date of each |
 | `stats` | the counters behind the badges: `opened` (terminals opened), `pets` (clicks on Byte), `modes` (the **Open in** choices you've used) |
 
