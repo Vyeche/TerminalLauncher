@@ -35,7 +35,8 @@ kitty @ --to unix:@claude-launcher-kitty launch --type=tab --cwd <folder> bash -
 - The socket is called `claude-launcher-kitty` because the app used to be called Claude Launcher.
   The name stays, so a kitty window the old version opened keeps getting the new tabs, and scripts
   that look for the window by that name keep working.
-- Tabs get no fixed title, so each agent's own live title shows on its tab.
+- Tabs get no fixed title, so each agent's own live title shows on its tab. Claude Code is given the
+  entry's name (`--name`), so its tab shows that name, with Claude's working spinner.
 - After starting a new kitty window the launcher waits up to about 8 seconds for it to answer. If it
   doesn't, you get *kitty started but isn't answering; try again*.
 - Which kitty: the official build in `~/.local/kitty.app` if you have it (it's newer than most

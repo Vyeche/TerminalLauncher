@@ -13,6 +13,7 @@ coding agents (Claude Code, omp, opencode, a plain shell, or any command), each 
   Saved list: ~/.config/terminal-launcher/sessions.json
 """
 import array
+import functools
 import hashlib
 import json
 import math
@@ -197,6 +198,20 @@ AGENTS = {  # kind: (label, command for a new session, command to resume session
 }
 
 
+@functools.cache
+def claude_takes_name():
+    """Whether the installed Claude Code has --name (a display name for the session, also its terminal
+    title). Older versions would refuse the flag, so it's only passed when `claude --help` lists it."""
+    exe = shutil.which("claude")
+    if not exe:
+        return False
+    try:
+        r = subprocess.run([exe, "--help"], capture_output=True, text=True, timeout=5, env=_clean_env())
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "--name <" in r.stdout
+
+
 def _inner(entry):
     kind = entry.get("kind", "claude")
     if kind == "terminal":
@@ -205,9 +220,13 @@ def _inner(entry):
         cmd = (entry.get("command") or "").strip() or "true"
         # eval keeps the command apart: a trailing ";" or "&" or a "# comment" can't break what follows
         return f"eval {shlex.quote(cmd)}; echo; echo '[Command finished. This is a normal shell now.]'; exec {shell()}"
-    label, new, resume = AGENTS.get(kind, AGENTS["claude"])
+    agent = kind if kind in AGENTS else "claude"
+    label, new, resume = AGENTS[agent]
     sid = (entry.get("session") or "").strip()
     cmd = resume.format(sid=shlex.quote(sid)) if sid else new
+    name = (entry.get("name") or "").strip()
+    if agent == "claude" and name and claude_takes_name():
+        cmd += f" --name {shlex.quote(name)}"   # the entry's name on the tab and in Claude's prompt box
     return f"{cmd}; echo; echo '[{label} exited. This is a normal shell now.]'; exec {shell()}"
 
 
@@ -292,7 +311,8 @@ def launch_tabs(entries):
 # launches can find that window and add tabs to it. Your normal kitty settings are not changed.
 # The socket keeps its old name from before the rename (Claude Launcher), so a kitty window that is
 # already open, and scripts that talk to it (kitty-relaunch.sh in NineLives), keep working.
-# Tabs get no fixed title, so Claude's live title (with its working spinner) shows on each tab.
+# Tabs get no fixed title, so Claude's live title (with its working spinner) shows on each tab; Claude
+# is given the entry's name (--name), so that title is the name from the list.
 # macOS has no abstract sockets ("@"), so there it's a file in your private temp folder.
 KITTY_SOCK = ("unix:" + os.path.join(os.environ.get("TMPDIR") or "/tmp", "claude-launcher-kitty") if IS_MAC
               else "unix:@claude-launcher-kitty")
