@@ -109,10 +109,12 @@ class Display:
 
     def drag(self, x1, y1, x2, y2, duration=1.2, hold=0.25, settle=0.4):
         """Press at (x1, y1), move to (x2, y2) in many small steps, release: a real drag.
-        Returns the time of the release (time.time()), when a drop happens."""
+        Returns the time of the release (time.time()), when a drop happens; the press time is
+        left in self.pressed_at."""
         self.move(x1, y1)
         time.sleep(0.15)
         self.button(True)
+        self.pressed_at = time.time()              # when the button really went down (for the sound)
         time.sleep(hold)
         for k in range(1, 7):                      # first a few pixels, past GTK's drag threshold
             self.move(x1, y1 + (3 * k if y2 >= y1 else -3 * k))

@@ -362,7 +362,7 @@ def mix(take, work, total, music=True):
         if e["kind"] == "click":
             clicks += [(e["t"], True), (e["t"] + 0.06, False)]
         elif e["kind"] == "drag":
-            clicks += [(e["t"], True)] + ([(e["release"], False)] if e.get("release") else [])
+            clicks += [(e.get("press", e["t"]), True)] + ([(e["release"], False)] if e.get("release") else [])
     g = 10 ** ((SOUND_PEAK_DB + CLICK_DB) / 20)
     for at, down in clicks:
         x = click_sound(down) * g * (1.0 if down else 0.7)
@@ -479,8 +479,8 @@ def render(work, out, thumb=None, preview=None, music=True):
         print("audio: " + line)
     print(f"audio: final MP4 {i:.1f} LUFS integrated, true peak {tp:.1f} dBTP, sample peak {mx:.1f} dBFS"
           + ("" if tp < -1.0 else "  <- over -1 dBTP: lower CEILING_DB"))
-    if not 35 <= total <= 50:
-        print(f"WARNING: the video is {total:.1f} s; aim for 35-50 s")
+    if not 35 <= total <= 90:                    # the same range capture_media.py's tour aims for
+        print(f"WARNING: the video is {total:.1f} s; aim for 35-90 s")
     print("beats:")
     for b in take.beats:
         print(f"  {b['t']:6.2f}  {b['text'].replace('|', ' ')}")
