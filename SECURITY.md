@@ -31,6 +31,16 @@ Realistic problems we want to hear about:
 - The Gauntlet (`scripts/check.sh`, run on every pull request here) also greps the tree for personal
   data: home-folder paths and e-mail addresses always, and the maintainer's list of private words
   where that list is present (it's kept out of the repo, so pull requests here skip that part).
+- `check.sh` also stops odd things a pull request could slip in: invisible or right-to-left control
+  characters, symlinks, binary files other than pictures, files over 2 MB, scripts that lose (or
+  non-scripts that gain) the run permission, imports beyond the standard library and GTK (the app
+  never goes online), `sudo` or a download piped into a shell in the scripts, and workflow actions
+  not pinned to a commit.
+- The Tripwire (`.github/workflows/tripwire.yml`): a pull request from outside the project that
+  changes the checks' own files (`.github/`, `scripts/check.sh`, `.coderabbit.yaml`, `AGENTS.md`,
+  `.gitattributes`) fails until the maintainer has looked and added the `gauntlet-ok` label. It
+  runs from `main`'s copy, so a pull request can't switch it off, and it never runs the pull
+  request's code.
 - Pull requests here get a review from CodeRabbit.
 
 ## Supported versions
