@@ -520,9 +520,9 @@ report("terminal-launcher.py imports only the standard library and GTK, nothing 
        "no new dependencies; the app never goes online")
 
 # Scripts stay per user: no sudo, nothing piped from the internet into a shell, no system folders.
-bad = [(re.compile(r"(^|[;&|(`]\s*|\$\(\s*)sudo\s"), "sudo"),
+bad = [(re.compile(r"(^\s*|[;&|(`]\s*|\$\(\s*)sudo\s"), "sudo"),
        (re.compile(r"\b(curl|wget)\b[^#\n]*\|\s*(sudo\s+)?(ba|z|da)?sh\b"), "a download piped into a shell"),
-       (re.compile(r"(>>?|\b(cp|mv|install|tee|ln|rm|mkdir|touch|chmod|chown)\b[^#\n]*)\s+\"?/(etc|usr|opt|var|boot)/"), "a system folder")]
+       (re.compile(r"(>>?\s*|\b(cp|mv|install|tee|ln|rm|mkdir|touch|chmod|chown)\b[^#\n]*\s+)[\"']?/(etc|usr|opt|var|boot)/"), "a system folder")]
 hits = []
 for mode, f in files:
     if f.endswith(".sh") and f != "scripts/check.sh":
@@ -540,7 +540,7 @@ for mode, f in files:
     if re.match(r"^\.(github|gitea)/workflows/.+\.ya?ml$", f):
         text = data(f).decode("utf-8", "replace")
         for n, line in enumerate(text.splitlines(), 1):
-            m = re.match(r"^\s*(?:-\s+)?uses:\s*['\"]?([^'\"\s#]+)", line)
+            m = re.match(r"^\s*(?:-\s+)?['\"]?uses['\"]?\s*:\s*['\"]?([^'\"\s#]+)", line)
             if m and not m.group(1).startswith("./") and not re.search(r"@[0-9a-f]{40}$", m.group(1)):
                 hits.append(f"{f}:{n}: {m.group(1)} isn't pinned to a full commit SHA")
         code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))

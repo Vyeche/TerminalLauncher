@@ -37,7 +37,17 @@ jobs:
           case "$ASSOCIATION" in
             OWNER|MEMBER|COLLABORATOR) echo "From the project ($ASSOCIATION): nothing to check."; exit 0 ;;
           esac
+          case " $LABELS " in
+            *" gauntlet-ok "*) echo "A maintainer added gauntlet-ok: passing."; exit 0 ;;
+          esac
           files="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+          # GitHub lists at most 3,000 files; a longer list can't prove the guard files are untouched.
+          listed="$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename' | wc -l)"
+          total="$(gh api "repos/$REPO/pulls/$PR" --jq '.changed_files')"
+          if [ "$listed" -ne "$total" ]; then
+            echo "::error::This pull request changes $total files, more than GitHub lists ($listed), so the Tripwire can't check them all. A maintainer will look and add the gauntlet-ok label."
+            exit 1
+          fi
           guarded="$(printf '%s\n' "$files" | grep -E '^(\.github/|scripts/check\.sh$|\.coderabbit\.yaml$|AGENTS\.md$|\.gitattributes$)' | sort -u || true)"
           if [ -z "$guarded" ]; then echo "No guard files changed."; exit 0; fi
           token="tripwire-$RANDOM$RANDOM"   # file names are shown as plain text, never as workflow commands
@@ -45,8 +55,5 @@ jobs:
           echo "This pull request changes files that guard the checks:"
           printf '  %s\n' "$guarded"
           echo "::$token::"
-          case " $LABELS " in
-            *" gauntlet-ok "*) echo "A maintainer added gauntlet-ok: passing."; exit 0 ;;
-          esac
           echo "::error::This pull request changes the Gauntlet's own files. That's fine, a maintainer just needs to look first: they'll add the gauntlet-ok label, and this check passes."
           exit 1
