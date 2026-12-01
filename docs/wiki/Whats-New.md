@@ -4,7 +4,7 @@ Changes you'd notice, newest first. To get them: `git pull` in your clone, then 
 launcher (see [Installing](Installing#updating)).
 
 ## 2026-12-01
-- **AppStream metadata for software centres:** installing now adds an AppStream
+- **AppStream metadata for software centers:** installing now adds an AppStream
   metadata file (`~/.local/share/metainfo/net.vyechi.TerminalLauncher.metainfo.xml`),
   so app stores can describe Terminal Launcher; removing the launcher takes it
   away again (see [Installing](Installing#removing)).
