@@ -11,6 +11,9 @@
 #             main, weekly (a verification lasts 7 days) and by hand: it needs write permissions
 #             a fork's pull request never gets, so PRs rely on the checks above.
 #
+# The Tripwire (tripwire.yml) is a separate check: outside PRs that change these guard files wait for
+# the maintainer's gauntlet-ok label.
+#
 # Safety (pattern from HOL Guard): pull_request (never pull_request_target), so a PR's code runs
 # with a read-only token and no secrets; every action and download is pinned (commit SHA or
 # SHA-256); checkout keeps no credentials; every job has a timeout; a newer push to the same PR

@@ -32,9 +32,17 @@ A fix comes with a check in `scripts/check.sh` that fails without it.
 ## The Gauntlet
 Every pull request runs the **Gauntlet** (`.github/workflows/gauntlet.yml`) on a clean Ubuntu runner:
 actionlint over the workflows, then `scripts/check.sh` with GTK 4 and libadwaita from Ubuntu. Its
-`required` check sums them up. A PR's code runs with a read-only token and no secrets. HOL Guard's
-repository scan runs on `main` (and weekly), not on pull requests. A PR is merged once the Gauntlet
-is green and the change has been reviewed.
+`required` check sums them up. `check.sh` also fails on odd things: invisible or right-to-left
+control characters, symlinks, binaries other than pictures, files over 2 MB, new imports, `sudo` in a
+script, or an action not pinned to a commit. Each failure says how to fix it.
+
+The **Tripwire** is a second check: a pull request that changes the checks' own files (`.github/`,
+`scripts/check.sh`, `.coderabbit.yaml`, `AGENTS.md`, `.gitattributes`) waits for the maintainer
+to look and add the `gauntlet-ok` label. That's normal, not a mistake on your part.
+
+A PR's code runs with a read-only token and no secrets. HOL Guard's repository scan runs on `main`
+(and weekly), not on pull requests. A PR is merged once the Gauntlet is green and the change has
+been reviewed.
 
 ## Code review
 [CodeRabbit](https://coderabbit.ai) reviews every pull request to `main` and leaves comments; its
@@ -50,3 +58,4 @@ Gauntlet's pinned GitHub Actions up to date, one pull request per update.
 - Every control has a tooltip. Follow the libadwaita patterns already used.
 - Keep README and the wiki (`docs/wiki/`, with a line in `Whats-New.md`) in step with behavior.
 - No personal data in code, docs, tests or screenshots: made-up names and paths only.
+- A script that starts with `#!` is committed executable (`git update-index --chmod=+x FILE`); `check.sh` fails if one loses its run permission.
