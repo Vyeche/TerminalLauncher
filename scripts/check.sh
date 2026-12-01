@@ -33,7 +33,7 @@ echo "Syntax"
 check "terminal-launcher.py compiles" python3 -m py_compile "$APP"
 for s in "$REPO"/install.sh "$REPO"/scripts/*.sh; do check "bash -n $(basename "$s")" bash -n "$s"; done
 if command -v appstreamcli >/dev/null; then
-  check "appstreamcli validate --pedantic the metainfo file" appstreamcli validate --pedantic "$REPO/assets/net.vyechi.TerminalLauncher.metainfo.xml"
+  check "appstreamcli validate --pedantic --no-net the metainfo file" appstreamcli validate --pedantic --no-net "$REPO/assets/net.vyechi.TerminalLauncher.metainfo.xml"
 else skip "appstreamcli validate (appstreamcli not installed)"; fi
 
 echo "Dry-run launches"

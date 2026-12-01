@@ -80,7 +80,7 @@ That fixes the menu entry and, if any entry is marked to start at login, the log
 ```bash
 bash install.sh remove     # removes the menu and login entries (keeps your list)
 ```
-This removes the menu entry and `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`. Your
+This removes the menu entry, `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and the app metadata `~/.local/share/metainfo/net.vyechi.TerminalLauncher.metainfo.xml`. Your
 list in `~/.config/terminal-launcher/` stays, so a later install picks up where you left off.
 
 Two things to know:
