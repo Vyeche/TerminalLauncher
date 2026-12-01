@@ -162,6 +162,8 @@ desktop-file-validate $T/cfg/autostart/net.vyechi.TerminalLauncher.desktop   # a
   work happens here. The public copy is https://github.com/Vyeche/TerminalLauncher, with its own
   history. It only receives synced results and never gets this repo's history: don't add a GitHub
   remote here, and don't use a push mirror.
+- **Workshop notes:** in the workshop, `.gitea/AGENTS-workshop.md` has notes about the workshop server
+  (such as asking its review bot); like all of `.gitea/`, it isn't in the public copy.
 - **Workshop flow:** work on a branch and push it to `origin`; a bot account on the workshop server
   opens the pull request, and it's merged there after the workshop's own check (which runs
   `scripts/check.sh` and stays out of the GitHub copy). Publish to GitHub after that merge.
