@@ -225,6 +225,7 @@ Add `--dry-run` to `--autostart` to print the commands instead of running them.
 | `terminal-launcher.py` | the app |
 | `install.sh` | app-menu entry (`remove` to undo) |
 | `assets/terminal-launcher.svg` | icon |
+| `assets/net.vyechi.TerminalLauncher.metainfo.xml` | AppStream metadata for software centers (`install.sh` copies it to `~/.local/share/metainfo/`) |
 | `scripts/check.sh` | the checks (see [Contributing](CONTRIBUTING.md)) |
 | `docs/images/`, `tools/` | the screenshots and GIFs, and the scripts that make them from a made-up list |
 | `scripts/sync-public.sh`, `scripts/publish-wiki.sh` | for maintainers: publish to GitHub and its wiki |

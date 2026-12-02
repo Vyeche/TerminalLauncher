@@ -33,8 +33,8 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
 - **This repo is public.** Never commit personal data: home-folder paths, session IDs, IP addresses,
   e-mail addresses, hostnames of private machines, tokens, or screenshots that show someone's
   session list. `DEFAULTS` stays empty. Before committing, grep the tree for these.
-- **Per user only.** No sudo, no system files. Everything lives under `~/.config`, `~/.cache` and
-  `~/.local/share/applications`; on a Mac also `~/Applications/Terminal Launcher.app` (made by
+- **Per user only.** No sudo, no system files. Everything lives under `~/.config`, `~/.cache`,
+  `~/.local/share/applications` and `~/.local/share/metainfo` (the AppStream file); on a Mac also `~/Applications/Terminal Launcher.app` (made by
   `install.sh`), the LaunchAgent `~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist` (launchd
   reads per-user agents only there) and kitty's socket file under `$TMPDIR`.
 - **Don't open terminals against the real list while testing.** `--all`, `--all-windows` and

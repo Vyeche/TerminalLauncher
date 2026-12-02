@@ -34,7 +34,8 @@ reviews:
         New agent types go in KINDS and AGENTS; the recent-sessions picker reads only Claude Code's history.
     - path: "install.sh"
       instructions: >-
-        Per user only: no sudo, nothing outside ~/.config, ~/.cache and ~/.local/share/applications
+        Per user only: no sudo, nothing outside ~/.config, ~/.cache, ~/.local/share/applications and
+        ~/.local/share/metainfo (the AppStream file)
         (on macOS: ~/Applications/Terminal Launcher.app, ~/Library/LaunchAgents/net.vyechi.TerminalLauncher.plist
         and a mktemp folder for the icon, removed afterwards).
         It may remove only its own entries (and the old Claude Launcher one).
