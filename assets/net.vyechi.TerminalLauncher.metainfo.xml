@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for Terminal Launcher. See https://www.freedesktop.org/software/appstream/docs/ -->
+<component type="desktop-application">
+  <id>net.vyechi.TerminalLauncher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Terminal Launcher</name>
+  <summary>Open your saved terminals and coding-agent sessions with one click</summary>
+  <description>
+    <p>
+      Terminal Launcher is a small GTK 4 / libadwaita app for Linux that keeps a
+      list of the terminals you open every day and opens them with one click:
+      coding-agent sessions (Claude Code, omp, opencode), a plain shell in a
+      project folder, or a command you run often. Any entry can be marked to
+      start when you log in.
+    </p>
+    <p>
+      Entries remember where they open: as tabs in one kitty window, as tabs in
+      your terminal, or each in its own window. Your normal terminal settings
+      are not changed.
+    </p>
+  </description>
+  <launchable type="desktop-id">net.vyechi.TerminalLauncher.desktop</launchable>
+  <icon type="remote" width="128" height="128">https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/assets/terminal-launcher.svg</icon>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/window.png</image>
+      <caption>Your terminals, with favorites at the top</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/window-dark.png</image>
+      <caption>The same list in a dark theme</caption>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://github.com/Vyeche/TerminalLauncher</url>
+  <developer id="net.vyechi">
+    <name>Vyeche</name>
+  </developer>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.1.0" date="2026-11-30" />
+  </releases>
+  <categories>
+    <category>Development</category>
+    <category>Utility</category>
+  </categories>
+</component>
