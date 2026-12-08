@@ -20,7 +20,7 @@ Open **Terminal Launcher** from the app menu. The list starts empty: click **Add
 ![Adding a terminal: Add opens the Add a terminal dialog, a type and a folder are chosen, and Save puts the new row in the list](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/gifs/add.gif)
 
 In **Add a terminal**:
-1. **Type**: what it should open. *Claude Code session*, *omp session*, *opencode session*,
+1. **Type**: what it should open. *Claude Code session*, *omp session*, *opencode session*, *Codex CLI session*,
    *Terminal only* (a shell) or *Run a command*. See [Entry types](Entry-Types).
 2. **Folder**: where the terminal starts. Type a path (`~` means your home folder) or click the
    folder button to choose one.

@@ -3,6 +3,13 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-12-08
+- **Codex CLI sessions:** add a **Codex CLI session** to the list. It opens the folder and runs
+  `codex resume <ID>` (or plain `codex` for a new session), the same way the other agents work, in
+  every **Open in** mode. In your kitty window Byte also tells you when Codex is done in a tab. The
+  **Recent sessions** picker still reads only Claude Code's history, so type the Codex session ID or
+  name yourself (see [Entry types](Entry-Types)).
+
 ## 2026-12-01
 - **AppStream metadata for software centers:** installing now adds an AppStream
   metadata file (`~/.local/share/metainfo/net.vyechi.TerminalLauncher.metainfo.xml`),

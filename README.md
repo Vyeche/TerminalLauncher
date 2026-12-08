@@ -2,7 +2,7 @@
 
 A small GTK 4 / libadwaita app for Linux (made on Pop!_OS COSMIC, and new: macOS, not yet tried on a
 real Mac) that keeps a list of the terminals
-you open every day and opens them with one click: coding-agent sessions (Claude Code, omp, opencode),
+you open every day and opens them with one click: coding-agent sessions (Claude Code, omp, opencode, Codex CLI),
 a plain shell in a project folder, or a command you run often. Mark any of them to **start when you
 log in**.
 
@@ -27,6 +27,7 @@ dragging rows, on a made-up list. The sounds and the music are the launcher's ow
 | Claude Code session | `claude --resume <ID>`, or `claude` for a new session |
 | omp session | `omp --resume <ID>`, or `omp` |
 | opencode session | `opencode --session <ID>`, or `opencode` |
+| Codex CLI session | `codex resume <ID>`, or `codex` |
 | Terminal only | a shell |
 | Run a command | your command, e.g. `npm run dev` or `htop` |
 
@@ -139,7 +140,7 @@ have to look after it; it just keeps you company:
 - **It watches your kitty tabs** (in **My kitty window** mode) and comments: a long build or test
   starting and finishing (with how long it took), a command that failed (and its exit code), a typo
   ("gti isn't a command here"), the same command working after it failed ("Fixed it!"), a `git push`,
-  or Claude, omp or opencode being done in a tab. It asks only the launcher's own kitty window,
+  or Claude, omp, opencode or Codex being done in a tab. It asks only the launcher's own kitty window,
   read-only, and shows only a command's name, like `npm test`, never its arguments.
 - **Badges:** twelve little quests to find, like your first star, opening 25 terminals, opening one
   before 7 in the morning or after 11 at night, trying all three **Open in** choices, and one secret.

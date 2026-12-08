@@ -4,7 +4,7 @@
 
 Terminal Launcher is a small GTK app that runs as you, on your own machine. It keeps a list in
 `~/.config/terminal-launcher/` and starts terminals (kitty, GNOME Terminal, COSMIC Terminal) with a
-shell, an agent (`claude`, `omp`, `opencode`) or a command you saved. In kitty mode it starts one
+shell, an agent (`claude`, `omp`, `opencode`, `codex`) or a command you saved. In kitty mode it starts one
 kitty window with remote control on a socket only (`unix:@claude-launcher-kitty`) and adds tabs
 to it. At login it can run from one XDG autostart entry, `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`.
 
@@ -72,7 +72,7 @@ reproduce, and the output of `python3 terminal-launcher.py --autostart --dry-run
 ## Out of scope
 
 - Bugs in the terminals or agents themselves: report those to kitty, GNOME Terminal, COSMIC
-  Terminal, Claude Code, omp or opencode.
+  Terminal, Claude Code, omp, opencode or Codex.
 - Attacks that need code already running as your user (it can change your list, your autostart
   folder or anything else you own anyway).
 - Commands you saved yourself doing what they say: an entry of type "Run a command" runs that command.

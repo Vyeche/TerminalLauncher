@@ -107,7 +107,7 @@ happened:
 | You mistype a command | *gti isn't a command here. A typo?* |
 | The command that failed works next time | *Fixed it! cargo test works now in API server.* |
 | A `git push` works | *Pushed from API server. Off it goes!* |
-| Claude, omp or opencode exits | *Claude in Website redesign is done. It might want you.* |
+| Claude, omp, opencode or Codex exits | *Claude in Website redesign is done. It might want you.* |
 
 Quick everyday commands (`ls`, `cd`...) don't get a comment, and small things wait if Byte spoke a
 moment ago.

@@ -42,13 +42,14 @@ cat > "$CFG/sessions.json" <<EOF
 [{"name": "Agent", "folder": "$P", "kind": "omp", "autostart": true},
  {"name": "Monitor", "folder": "$P", "kind": "command", "command": "htop", "autostart": true},
  {"name": "Resume", "folder": "$P", "kind": "claude", "session": "0a1b2c3d", "autostart": true},
+ {"name": "Codex", "folder": "$P", "kind": "codex", "session": "4e5f6a7b", "autostart": true},
  {"name": "Not at login", "folder": "$P", "kind": "terminal"}]
 EOF
 for mode in kitty tabs windows; do
   echo "{\"open_mode\": \"$mode\"}" > "$CFG/settings.json"
   out="$(python3 "$APP" --autostart --dry-run 2>&1)"; rc=$?
   [ $rc -eq 0 ] && ok "$mode: exits 0" || { bad "$mode: exit $rc"; printf '%s\n' "$out" | sed 's/^/        /'; }
-  for want in "omp;" "htop;" "claude --resume 0a1b2c3d --name Resume"; do
+  for want in "omp;" "htop;" "claude --resume 0a1b2c3d --name Resume" "codex resume 4e5f6a7b"; do
     grep -qF -- "$want" <<< "$out" && ok "$mode: runs $want" || bad "$mode: missing $want"
   done
   grep -q "Not at login" <<< "$out" && bad "$mode: opened an entry not marked for login" || ok "$mode: only login entries"
@@ -146,6 +147,8 @@ assert run((0, idle), (2, ls(True, "git push", 0)))[-1] == "Pushed from API serv
 assert run((0, ls(True, "make", 0)), (2, ls(True, "make", 0))) == [], "nothing new, nothing said"
 ev = run((0, ls(False, "claude --resume x", None, fg="claude")), (60, ls(True, "claude --resume x", 0)))
 assert ev == ["Claude in API server is done. It might want you."], ev
+ev = run((0, ls(False, "codex resume x", None, fg="codex")), (60, ls(True, "codex resume x", 0)))
+assert ev == ["Codex in API server is done. It might want you."], ev
 assert P("not json") == {} and P([{"tabs": [{"windows": [{}]}]}])[None]["tab"] == "a tab"
 win = lambda title, over, cwd: [{"tabs": [{"title": title, "title_overridden": over, "windows": [{"id": 1, "cwd": cwd}]}]}]
 assert P(win("make test SECRET=1", False, "/srv/web-site"))[1]["tab"] == "web-site", "used kitty's automatic title"
@@ -259,6 +262,34 @@ tl.LOAD_PROBLEMS.clear(); tl.CONFIG = d / "list-dir"; tl.CONFIG.mkdir()
 assert tl.load_sessions() == [] and "sessions.json" not in tl.NO_SAVE and "list-dir" in tl.NO_SAVE, tl.NO_SAVE
 tl.save_sessions([{"name": "new", "folder": "/tmp"}])
 assert tl.CONFIG.is_dir(), "saved over a file it couldn't keep a copy of"
+EOF
+python3 - "$APP" "$T" <<'EOF' && ok "Codex CLI: a new session runs codex, resume runs codex resume <ID> (quoted), no --name; every type is in every table" || bad "Codex CLI entry type"
+import importlib.util, os, subprocess, sys
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+tl.shell = lambda: "true"
+fake = os.path.join(sys.argv[2], "fake-codex"); os.makedirs(fake, exist_ok=True)
+with open(os.path.join(fake, "codex"), "w") as f:   # a codex that prints the arguments it was given
+    f.write('#!/bin/sh\nprintf "[%s]" "$@"; echo\n')
+os.chmod(os.path.join(fake, "codex"), 0o755)
+os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
+def run(entry):
+    return subprocess.run(["bash", "-c", tl._inner(entry)], capture_output=True, text=True, timeout=10).stdout
+out = run({"kind": "codex", "session": "0a1b2c3d-0000-4000-8000-000000000000"})
+assert "[resume][0a1b2c3d-0000-4000-8000-000000000000]" in out and "[Codex exited." in out, out
+out = run({"kind": "codex"})
+assert "[resume]" not in out and "[Codex exited." in out, out   # a new session: plain codex
+out = run({"kind": "codex", "session": "my session; echo pwned"})
+assert "[resume][my session; echo pwned]" in out and "pwned" not in out.replace("echo pwned", ""), out   # quoted, not run as shell code
+assert "--name" not in tl._inner({"kind": "codex", "name": "x"}) + tl._inner({"kind": "codex", "name": "x", "session": "abc"})
+assert tl.describe({"kind": "codex"}) == "(new Codex session)"
+A = {"name": "A", "folder": "/x", "kind": "claude", "session": "sess-1"}
+assert tl.session_tag(dict(A, kind="codex")) not in (None, tl.session_tag(A))   # the same ID in another agent is another session
+kinds = [k for k, _ in tl.KINDS]
+assert "codex" in kinds and set(tl.AGENTS) <= set(kinds)
+for k in kinds:   # a type can't be added to one table and forgotten in the others
+    assert k in tl.KIND_HELP and k in tl.KIND_ICONS, k
+assert set(tl.AGENTS) == set(tl.AGENT_NAMES), set(tl.AGENTS) ^ set(tl.AGENT_NAMES)
 EOF
 python3 - "$APP" <<'EOF' && ok "a command ending in ; or &, or with a # comment, still runs and leaves a shell" || bad "odd commands"
 import importlib.util, subprocess, sys
