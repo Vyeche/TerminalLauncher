@@ -195,7 +195,7 @@ AGENTS = {  # kind: (label, command for a new session, command to resume session
     "claude": ("Claude", "claude", "claude --resume {sid}"),
     "omp": ("omp", "omp", "omp --resume {sid}"),
     "opencode": ("opencode", "opencode", "opencode --session {sid}"),
-    "codex": ("Codex", "codex", "codex resume {sid}"),
+    "codex": ("Codex", "codex", "codex resume -- {sid}"),
 }
 
 

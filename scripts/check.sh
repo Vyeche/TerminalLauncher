@@ -49,7 +49,7 @@ for mode in kitty tabs windows; do
   echo "{\"open_mode\": \"$mode\"}" > "$CFG/settings.json"
   out="$(python3 "$APP" --autostart --dry-run 2>&1)"; rc=$?
   [ $rc -eq 0 ] && ok "$mode: exits 0" || { bad "$mode: exit $rc"; printf '%s\n' "$out" | sed 's/^/        /'; }
-  for want in "omp;" "htop;" "claude --resume 0a1b2c3d --name Resume" "codex resume 4e5f6a7b"; do
+  for want in "omp;" "htop;" "claude --resume 0a1b2c3d --name Resume" "codex resume -- 4e5f6a7b"; do
     grep -qF -- "$want" <<< "$out" && ok "$mode: runs $want" || bad "$mode: missing $want"
   done
   grep -q "Not at login" <<< "$out" && bad "$mode: opened an entry not marked for login" || ok "$mode: only login entries"
@@ -276,11 +276,12 @@ os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
 def run(entry):
     return subprocess.run(["bash", "-c", tl._inner(entry)], capture_output=True, text=True, timeout=10).stdout
 out = run({"kind": "codex", "session": "0a1b2c3d-0000-4000-8000-000000000000"})
-assert "[resume][0a1b2c3d-0000-4000-8000-000000000000]" in out and "[Codex exited." in out, out
+assert "[resume][--][0a1b2c3d-0000-4000-8000-000000000000]" in out and "[Codex exited." in out, out
 out = run({"kind": "codex"})
 assert "[resume]" not in out and "[Codex exited." in out, out   # a new session: plain codex
 out = run({"kind": "codex", "session": "my session; echo pwned"})
-assert "[resume][my session; echo pwned]" in out and "pwned" not in out.replace("echo pwned", ""), out   # quoted, not run as shell code
+assert "[resume][--][my session; echo pwned]" in out and "pwned" not in out.replace("echo pwned", ""), out   # quoted, not run as shell code
+assert "[resume][--][--last]" in run({"kind": "codex", "session": "--last"})   # a name that looks like an option stays a name
 assert "--name" not in tl._inner({"kind": "codex", "name": "x"}) + tl._inner({"kind": "codex", "name": "x", "session": "abc"})
 assert tl.describe({"kind": "codex"}) == "(new Codex session)"
 A = {"name": "A", "folder": "/x", "kind": "claude", "session": "sess-1"}
@@ -591,6 +592,13 @@ echo "Window (hidden display)"
 if [ $QUICK -eq 1 ]; then skip "window test (--quick)"
 elif ! command -v xvfb-run >/dev/null; then skip "window test (xvfb-run not installed)"
 else
+  # The window test counts rows, so it gets the plain four-entry list, without the Codex entry the dry-run checks add
+  cat > "$CFG/sessions.json" <<EOF
+[{"name": "Agent", "folder": "$P", "kind": "omp", "autostart": true},
+ {"name": "Monitor", "folder": "$P", "kind": "command", "command": "htop", "autostart": true},
+ {"name": "Resume", "folder": "$P", "kind": "claude", "session": "0a1b2c3d", "autostart": true},
+ {"name": "Not at login", "folder": "$P", "kind": "terminal"}]
+EOF
   # LC_ALL=C.UTF-8: the date lines are checked in English whatever the machine's language is
   if xvfb-run -a env GDK_BACKEND=x11 LC_ALL=C.UTF-8 LANG=C.UTF-8 python3 - "$APP" > "$T/ui.log" 2>&1 <<'EOF'
 import importlib.util, sys
