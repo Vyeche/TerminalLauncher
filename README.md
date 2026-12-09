@@ -272,6 +272,20 @@ star, a real bug report or telling a colleague helps just as much.
 Thank you to everyone who has helped make Terminal Launcher better, with code, docs, bug reports or ideas.
 
 <!-- ALL-CONTRIBUTORS-LIST:START - Do not remove or modify this section -->
+<!-- prettier-ignore-start -->
+<!-- markdownlint-disable -->
+<table>
+  <tbody>
+    <tr>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/atharva18-hue"><img src="https://avatars.githubusercontent.com/u/176049654?v=4?s=64" width="64px;" alt="atharva18-hue"/><br /><sub><b>atharva18-hue</b></sub></a><br /><a href="https://github.com/Vyeche/TerminalLauncher/commits?author=atharva18-hue" title="Code">💻</a> <a href="https://github.com/Vyeche/TerminalLauncher/commits?author=atharva18-hue" title="Documentation">📖</a></td>
+      <td align="center" valign="top" width="14.28%"><a href="https://github.com/shubhambhar007"><img src="https://avatars.githubusercontent.com/u/32607282?v=4?s=64" width="64px;" alt="shubhambhar007"/><br /><sub><b>shubhambhar007</b></sub></a><br /><a href="https://github.com/Vyeche/TerminalLauncher/commits?author=shubhambhar007" title="Code">💻</a> <a href="https://github.com/Vyeche/TerminalLauncher/commits?author=shubhambhar007" title="Documentation">📖</a> <a href="https://github.com/Vyeche/TerminalLauncher/commits?author=shubhambhar007" title="Tests">⚠️</a></td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- markdownlint-restore -->
+<!-- prettier-ignore-end -->
+
 <!-- ALL-CONTRIBUTORS-LIST:END -->
 
 ## License
