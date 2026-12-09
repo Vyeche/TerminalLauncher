@@ -49,6 +49,11 @@ been reviewed.
 settings are in `.coderabbit.yaml`, which points it at the rules in AGENTS.md. Reply to a comment
 with `@coderabbitai` to ask it something. Its review is advice: the maintainer decides.
 
+## Credit
+Everyone who helps gets credited in the README's **Contributors** list, through the All Contributors
+bot. A maintainer adds you by commenting on an issue or pull request, for example
+`@all-contributors please add @name for code, doc`.
+
 ## Dependencies
 The app has none beyond Python 3, GTK 4 and libadwaita from your distribution. Dependabot keeps the
 Gauntlet's pinned GitHub Actions up to date, one pull request per update.
