@@ -21,7 +21,7 @@ any Linux desktop with GTK 4 and libadwaita 1.4+, and on macOS with Homebrew's G
 | `docs/wiki/` | the GitHub wiki's pages (a line in `Whats-New.md` for user-visible changes) |
 | `docs/images/` | README screenshots and GIFs, made from a made-up list (`tools/`) |
 | `tools/byte_mcp.py` | an MCP server (stdio, standard library only) that drives Byte in the real app on a hidden display; `--self-test` runs every interaction |
-| `.github/` | the Gauntlet (CI), the Tripwire (outside PRs that touch the checks wait for the `gauntlet-ok` label), Dependabot, issue forms, PR template, funding, code owners |
+| `.github/` | the Gauntlet (CI), the Tripwire (outside PRs that touch the checks wait for the `gauntlet-ok` label), Scorecard, the Welcome note (first issue or PR), Release Drafter (draft release notes), Dependabot, issue forms, PR template, funding, code owners |
 | `.coderabbit.yaml` | CodeRabbit's review settings for pull requests on GitHub |
 | `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `LICENSE` (MIT) | community files |
 

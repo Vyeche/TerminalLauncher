@@ -1,0 +1,37 @@
+# Welcome: a friendly note on someone's first issue or pull request here.
+#
+# Why pull_request_target (the second and last workflow allowed it, after tripwire.yml): a fork's
+# pull request gets no token that can comment. It's safe only because this job never checks out or
+# runs the pull request's code: it posts a fixed message. Keep it that way (check.sh fails if this
+# file gains a checkout).
+name: Welcome
+
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  welcome:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d  # v3.1.0
+        with:
+          issue_message: >
+            Thanks for opening your first issue here! A maintainer will read it soon. For a bug, your
+            distribution and desktop, the Open in mode you use (kitty, tabs or windows) and the steps to
+            see it help a lot. The output of `python3 terminal-launcher.py --autostart --dry-run` helps
+            too (remove anything private).
+          pr_message: >
+            Thanks for your first pull request! The Gauntlet runs `scripts/check.sh` on it (you can run
+            the same with `bash scripts/check.sh --quick`), CodeRabbit leaves review notes, and a
+            maintainer reviews it. If it changes the checks' own files (`.github/`, `scripts/check.sh`,
+            `.coderabbit.yaml`, `AGENTS.md`, `.gitattributes`), the Tripwire waits for a maintainer's
+            look first. That's normal, not a mistake on your part.
