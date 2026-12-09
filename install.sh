@@ -89,7 +89,7 @@ cat > "$DESK" << DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Terminal Launcher
-Comment=Open your saved terminals and coding agents (Claude Code, omp, opencode)
+Comment=Open your saved terminals and coding agents (Claude Code, omp, opencode, Codex CLI)
 Exec=python3 $EXEC_ARG
 Icon=$ICON
 Terminal=false

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """terminal-launcher.py: Terminal Launcher, a small GTK window that opens your saved terminals and
-coding agents (Claude Code, omp, opencode, a plain shell, or any command), each in its own folder.
+coding agents (Claude Code, omp, opencode, Codex CLI, a plain shell, or any command), each in its own folder.
 
   Run:        python3 terminal-launcher.py                (or from the app menu: "Terminal Launcher")
   Quick:      python3 terminal-launcher.py --all          (every saved entry as tabs in one window)
@@ -190,11 +190,12 @@ def terminal_argv(folder, inner):
 
 
 KINDS = [("claude", "Claude Code session"), ("omp", "omp session"), ("opencode", "opencode session"),
-         ("terminal", "Terminal only"), ("command", "Run a command")]
+         ("codex", "Codex CLI session"), ("terminal", "Terminal only"), ("command", "Run a command")]
 AGENTS = {  # kind: (label, command for a new session, command to resume session <ID>)
     "claude": ("Claude", "claude", "claude --resume {sid}"),
     "omp": ("omp", "omp", "omp --resume {sid}"),
     "opencode": ("opencode", "opencode", "opencode --session {sid}"),
+    "codex": ("Codex", "codex", "codex resume -- {sid}"),
 }
 
 
@@ -1479,7 +1480,7 @@ def cat_spot(kind, w, h, size, rng, list_box=None, side=None, inset=0, avoid=Non
 # shell is at its prompt, the last command line, its exit status, the program in front and the tab
 # title (kitty's shell integration reports these). It shows only a command's name and subcommand,
 # never its arguments, and keeps nothing. Other terminals can't be asked, so this is kitty only.
-AGENT_NAMES = {"claude": "Claude", "omp": "omp", "opencode": "opencode"}
+AGENT_NAMES = {"claude": "Claude", "omp": "omp", "opencode": "opencode", "codex": "Codex"}
 WATCH_SUBCOMMANDS = {"git", "npm", "pnpm", "yarn", "bun", "cargo", "go", "make", "docker", "podman", "kubectl",
                      "pip", "uv", "poetry", "dotnet", "mvn", "gradle", "apt", "dnf", "flatpak", "systemctl", "just"}
 WATCH_BUSY = ("build", "test", "install", "deploy", "compile", "check", "lint", "push", "pull", "update",
@@ -1623,11 +1624,12 @@ window.tl-outside .tl-card { background-color: @window_bg_color; border-radius: 
                              box-shadow: 0 2px 10px alpha(black, 0.35), 0 0 0 1px alpha(black, 0.08); }
 """
 KIND_ICONS = {"claude": "chat-symbolic", "omp": "chat-symbolic", "opencode": "chat-symbolic",
-              "terminal": "utilities-terminal-symbolic", "command": "system-run-symbolic"}
+              "codex": "chat-symbolic", "terminal": "utilities-terminal-symbolic", "command": "system-run-symbolic"}
 KIND_HELP = {
     "claude": "Opens the folder and resumes that Claude Code session (or starts a new one).",
     "omp": "Opens the folder and resumes that omp session (or starts a new one).",
     "opencode": "Opens the folder and resumes that opencode session (or starts a new one).",
+    "codex": "Opens the folder and resumes that Codex CLI session (or starts a new one).",
     "terminal": "Just a shell in the folder.",
     "command": "Runs your command in the folder, then leaves the shell open.",
 }
@@ -1713,7 +1715,7 @@ class EditDialog(Adw.Window):
         self.folder.add_suffix(browse)
         self.sid = Adw.EntryRow(title="Session ID (optional)", text=entry.get("session", ""),
                                 tooltip_text="The ID you would pass to resume it (claude --resume, omp --resume, "
-                                             "opencode --session). Leave empty to start a new session.")
+                                             "opencode --session, codex resume). Leave empty to start a new session.")
         self.command = Adw.EntryRow(title="Command", text=entry.get("command", ""),
                                     tooltip_text="e.g. git status, npm run dev, htop")
         for r in (self.name, self.folder, self.sid, self.command):
@@ -2890,7 +2892,7 @@ class Window(Adw.ApplicationWindow):
         self.page.add_controller(edge)
 
         self.empty = Adw.StatusPage(icon_name="utilities-terminal-symbolic", title="No terminals yet",
-                                    description="Add an agent session (Claude Code, omp, opencode), a folder to open a shell in, "
+                                    description="Add an agent session (Claude Code, omp, opencode, Codex CLI), a folder to open a shell in, "
                                                 "or a command you run often.")
         empty_btn = Gtk.Button(label="Add a terminal", halign=Gtk.Align.CENTER,
                                css_classes=["pill", "suggested-action"])

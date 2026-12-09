@@ -11,10 +11,11 @@ The type decides what runs in the entry's folder.
 | **Claude Code session** | `claude --resume <ID>` | `claude` (a new session) |
 | **omp session** | `omp --resume <ID>` | `omp` |
 | **opencode session** | `opencode --session <ID>` | `opencode` |
+| **Codex CLI session** | `codex resume <ID>` | `codex` |
 | **Terminal only** | | a shell (`exec bash`) |
 | **Run a command** | | your command, e.g. `npm run dev`, `git status` or `htop` |
 
-The fields in the dialog follow the type: **Session ID (optional)** shows for the three agents,
+The fields in the dialog follow the type: **Session ID (optional)** shows for the four agents,
 **Command** only for *Run a command*, and **Start from a recent Claude session** only for
 *Claude Code session*.
 
@@ -27,7 +28,7 @@ For an agent, `<command>` is:
 ```bash
 claude --resume 1a2b3c4d-0000-4000-8000-000000000000; echo; echo '[Claude exited. This is a normal shell now.]'; exec bash
 ```
-(`omp` and `opencode` print `[omp exited. …]` and `[opencode exited. …]`.) The session ID is quoted
+(`omp`, `opencode` and `codex` print `[omp exited. …]`, `[opencode exited. …]` and `[Codex exited. …]`.) The session ID is quoted
 for the shell, so it's passed exactly as typed.
 
 A Claude Code entry with a **Name** also passes it to Claude, as `claude --name 'Real Estate'` (or
@@ -37,8 +38,8 @@ would refuse `--name`, so the command first asks `claude --help` whether it know
 ```bash
 if claude --help 2>/dev/null | grep -qF -e '--name <'; then claude --name 'Real Estate'; else claude; fi; echo; …
 ```
-Without `--name`, Claude sets the title itself (*Claude Code*, or the session's own name). omp and
-opencode don't get the name.
+Without `--name`, Claude sets the title itself (*Claude Code*, or the session's own name). omp, opencode and
+Codex don't get the name.
 
 For *Run a command*:
 ```bash
@@ -65,7 +66,8 @@ yourself, set it in `~/.profile` so the login shell puts it back.
 
 ## Session IDs
 The ID is whatever you'd pass to resume the session by hand: `claude --resume <ID>`,
-`omp --resume <ID>` or `opencode --session <ID>`. Leave it empty to start a new session each time
+`omp --resume <ID>`, `opencode --session <ID>` or `codex resume <ID>` (Codex also takes the
+session's name instead of an ID). Leave it empty to start a new session each time
 you open the entry.
 
 Resuming a session that is already open somewhere else opens a second copy of it, except in
@@ -82,7 +84,7 @@ It reads Claude Code's own history in `~/.claude/projects` (only reading, never 
 title is the session's name in Claude Code, or else the start of its first message. If the list says
 *None found*, there is no Claude Code history in `~/.claude/projects` yet.
 
-The picker is only for Claude Code. For omp and opencode, copy the ID from the agent itself.
+The picker is only for Claude Code. For omp, opencode and Codex, copy the ID from the agent itself.
 
 ## Name and folder
 - **Name** is what the list shows. Left empty, the folder's name is used. For a Claude Code

@@ -2,7 +2,7 @@
 
 A small GTK 4 / libadwaita app for Linux (made on Pop!_OS COSMIC, Wayland) that keeps a list of the
 terminals you open every day and opens them with one click: coding-agent sessions (Claude Code,
-omp, opencode), a plain shell in a project folder, or a command you run often. Mark any of them to
+omp, opencode, Codex CLI), a plain shell in a project folder, or a command you run often. Mark any of them to
 **start when you log in**.
 
 **[Watch the 50-second tour on YouTube](https://youtube.com/shorts/ncVhvALaJoo)** (sound on).
@@ -32,7 +32,7 @@ omp, opencode), a plain shell in a project folder, or a command you run often. M
 - [Getting started](Getting-Started): your first entry, ▶, ticking rows, **Open in** and favorites
 - [What's new](Whats-New): recent changes
 - [Installing](Installing): what you need on each distro, `install.sh`, removing, moving the folder
-- [Entry types](Entry-Types): Claude Code, omp, opencode, a plain terminal or a command, and the exact command each one runs
+- [Entry types](Entry-Types): Claude Code, omp, opencode, Codex CLI, a plain terminal or a command, and the exact command each one runs
 - [Open in](Open-In-Modes): your kitty window, one GNOME Terminal window, or separate COSMIC windows, and **Move to monitor**
 - [Byte and badges](Byte-the-Cat): the little marshmallow buddy at the bottom, its jokes and words of the day, and twelve badges to find
 - [Start at login](Start-At-Login): what opens when you log in, and how to check it
