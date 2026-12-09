@@ -1,9 +1,14 @@
-# Welcome: a friendly note on someone's first issue or pull request here.
+# Welcome: a friendly note on someone's first issue or first pull request here (never on a later one,
+# and never for bots or the project's own members).
 #
-# Why pull_request_target (the second and last workflow allowed it, after tripwire.yml): a fork's
-# pull request gets no token that can comment. It's safe only because this job never checks out or
-# runs the pull request's code: it posts a fixed message. Keep it that way (check.sh fails if this
-# file gains a checkout).
+# Why pull_request_target (the only workflow besides tripwire.yml allowed it): a fork's pull request
+# gets no token that can comment, so this needs the base repository's. It's safe only because this
+# job never checks out or runs the pull request's code: it counts the author's earlier issues or pull
+# requests through the API and posts one fixed comment. Event values reach the script only through
+# env, never inside it. Keep it that way (check.sh fails if this file gains a checkout).
+#
+# Not actions/first-interaction: v3.1.0 welcomes anyone without issues on every pull request, and
+# counts the whole repo's pull requests instead of the author's (upstream issue #402).
 name: Welcome
 
 on:
@@ -22,16 +27,32 @@ jobs:
       issues: write
       pull-requests: write
     steps:
-      - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d  # v3.1.0
-        with:
-          issue_message: >
-            Thanks for opening your first issue here! A maintainer will read it soon. For a bug, your
-            distribution and desktop, the Open in mode you use (kitty, tabs or windows) and the steps to
-            see it help a lot. The output of `python3 terminal-launcher.py --autostart --dry-run` helps
-            too (remove anything private).
-          pr_message: >
-            Thanks for your first pull request! The Gauntlet runs `scripts/check.sh` on it (you can run
-            the same with `bash scripts/check.sh --quick`), CodeRabbit leaves review notes, and a
-            maintainer reviews it. If it changes the checks' own files (`.github/`, `scripts/check.sh`,
-            `.coderabbit.yaml`, `AGENTS.md`, `.gitattributes`), the Tripwire waits for a maintainer's
-            look first. That's normal, not a mistake on your part.
+      - name: Welcome a first issue or pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.issue.user.login || github.event.pull_request.user.login }}
+          AUTHOR_TYPE: ${{ github.event.issue.user.type || github.event.pull_request.user.type }}
+          ASSOCIATION: ${{ github.event.issue.author_association || github.event.pull_request.author_association }}
+        run: |
+          set -euo pipefail
+          if [ "$AUTHOR_TYPE" = Bot ]; then echo "A bot: no welcome."; exit 0; fi
+          case "$ASSOCIATION" in
+            OWNER|MEMBER|COLLABORATOR) echo "From the project ($ASSOCIATION): no welcome."; exit 0 ;;
+          esac
+          # The issues list holds both kinds; a pull request has a pull_request field. Count this
+          # author's earlier ones of the same kind (a first PR after issues still gets the PR note).
+          if [ "$EVENT" = pull_request_target ]; then kind='.pull_request != null'; else kind='.pull_request == null'; fi
+          earlier="$(gh api --paginate "repos/$REPO/issues?state=all&creator=$AUTHOR&per_page=100" \
+                       --jq ".[] | select(($kind) and .number < $NUMBER) | .number" | wc -l)"
+          if [ "$earlier" -gt 0 ]; then echo "Not the first one ($earlier earlier): no welcome."; exit 0; fi
+          if [ "$EVENT" = pull_request_target ]; then
+            body="Thanks for your first pull request! The Gauntlet runs \`scripts/check.sh\` on it once a maintainer starts it (you can run the same with \`bash scripts/check.sh --quick\`), CodeRabbit leaves review notes, and a maintainer reviews it. If it changes the checks' own files (\`.github/\`, \`scripts/check.sh\`, \`.coderabbit.yaml\`, \`AGENTS.md\`, \`.gitattributes\`), the Tripwire waits for a maintainer's look first. That's normal, not a mistake on your part."
+          else
+            body="Thanks for opening your first issue here! A maintainer will read it soon. For a bug, your distribution and desktop, the Open in mode you use (kitty, tabs or windows) and the steps to see it help a lot. The output of \`python3 terminal-launcher.py --autostart --dry-run\` helps too (remove anything private)."
+          fi
+          gh api -X POST "repos/$REPO/issues/$NUMBER/comments" -f body="$body" > /dev/null
+          echo "Welcomed $AUTHOR on #$NUMBER."
