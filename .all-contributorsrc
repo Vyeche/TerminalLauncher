@@ -2,9 +2,33 @@
   "projectName": "TerminalLauncher",
   "projectOwner": "Vyeche",
   "repoType": "github",
-  "files": ["README.md"],
+  "files": [
+    "README.md"
+  ],
   "imageSize": 64,
   "commit": false,
   "contributorsPerLine": 7,
-  "contributors": []
+  "contributors": [
+    {
+      "login": "atharva18-hue",
+      "name": "atharva18-hue",
+      "avatar_url": "https://avatars.githubusercontent.com/u/176049654?v=4",
+      "profile": "https://github.com/atharva18-hue",
+      "contributions": [
+        "code",
+        "doc"
+      ]
+    },
+    {
+      "login": "shubhambhar007",
+      "name": "shubhambhar007",
+      "avatar_url": "https://avatars.githubusercontent.com/u/32607282?v=4",
+      "profile": "https://github.com/shubhambhar007",
+      "contributions": [
+        "code",
+        "doc",
+        "test"
+      ]
+    }
+  ]
 }
