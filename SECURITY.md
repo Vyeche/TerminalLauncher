@@ -42,6 +42,9 @@ Realistic problems we want to hear about:
   runs from `main`'s copy, so a pull request can't switch it off, and it never runs the pull
   request's code.
 - Pull requests here get a review from CodeRabbit.
+- On GitHub: CodeQL code scanning, OpenSSF Scorecard (`.github/workflows/scorecard.yml`; its
+  findings are under Security → Code scanning), Dependabot security updates, and secret scanning with
+  push protection.
 
 ## Supported versions
 
@@ -52,22 +55,23 @@ Realistic problems we want to hear about:
 
 ## Reporting a vulnerability
 
-**Preferred: report it privately** through GitHub's private vulnerability reporting:
-[Security → Report a vulnerability](../../security/advisories/new). Only the maintainer sees it.
-
-If you're comfortable with it being public (for example a low-risk hardening idea), a normal
-[issue](../../issues) is fine too.
+**Report it privately** through GitHub's private vulnerability reporting:
+[Report a vulnerability](https://github.com/Vyeche/TerminalLauncher/security/advisories/new). Only
+the maintainer sees it. Please don't open a public issue, pull request or discussion for a
+vulnerability.
 
 Please include your distribution and desktop, which **Open in** mode you use, the steps to
 reproduce, and the output of `python3 terminal-launcher.py --autostart --dry-run` if it helps
 (remove anything private).
 
-## What to expect
+## How disclosure works
 
-- A first answer within a week.
-- A fix in the next change to `main`, with a check in `scripts/check.sh`, and a GitHub security
-  advisory when it affects users.
-- Credit in the advisory, unless you'd rather not be named.
+- We acknowledge your report within 7 days.
+- Within 14 days we confirm the problem (or explain why it isn't one) and agree a plan with you.
+- We aim to fix it within 90 days: a change to `main`, with a check in `scripts/check.sh`.
+- Then we publish a GitHub Security Advisory (with a CVE when one applies), crediting you unless
+  you'd rather not be named.
+- Until then, it's coordinated disclosure: please keep the details private, and we will too.
 
 ## Out of scope
 

@@ -568,8 +568,8 @@ for mode, f in files:
 report("scripts stay per user (no sudo, no download piped into a shell, no system folders)", hits,
        "everything lives under ~/.config, ~/.cache and ~/.local/share")
 
-# Workflows: every action pinned to a full commit, and pull_request_target only in the tripwire,
-# which never checks out a pull request's code.
+# Workflows: every action pinned to a full commit, and pull_request_target only in the tripwire and
+# the welcome note, which never check out a pull request's code.
 hits = []
 for mode, f in files:
     if re.match(r"^\.(github|gitea)/workflows/.+\.ya?ml$", f):
@@ -579,8 +579,9 @@ for mode, f in files:
             if m and not m.group(1).startswith("./") and not re.search(r"@[0-9a-f]{40}$", m.group(1)):
                 hits.append(f"{f}:{n}: {m.group(1)} isn't pinned to a full commit SHA")
         code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
-        if "pull_request_target" in code and (f != ".github/workflows/tripwire.yml" or "actions/checkout" in code):
-            hits.append(f"{f}: pull_request_target (only tripwire.yml may use it, without a checkout)")
+        if "pull_request_target" in code and (f not in (".github/workflows/tripwire.yml", ".github/workflows/welcome.yml")
+                                              or "actions/checkout" in code):
+            hits.append(f"{f}: pull_request_target (only tripwire.yml and welcome.yml may use it, without a checkout)")
 report("workflows pin every action and keep pull request code away from secrets", hits,
        "pin actions to a commit SHA; use pull_request")
 sys.exit(fails)

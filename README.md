@@ -1,5 +1,14 @@
 # Terminal Launcher
 
+[![License](https://img.shields.io/github/license/Vyeche/TerminalLauncher)](LICENSE)
+[![checks](https://github.com/Vyeche/TerminalLauncher/actions/workflows/gauntlet.yml/badge.svg?branch=main)](https://github.com/Vyeche/TerminalLauncher/actions/workflows/gauntlet.yml)
+[![CodeQL](https://github.com/Vyeche/TerminalLauncher/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/Vyeche/TerminalLauncher/actions/workflows/github-code-scanning/codeql)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Vyeche/TerminalLauncher/badge)](https://scorecard.dev/viewer/?uri=github.com/Vyeche/TerminalLauncher)
+[![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/Vyeche/TerminalLauncher?utm_source=oss&utm_medium=github&utm_campaign=Vyeche%2FTerminalLauncher&labelColor=171717&color=FF570A&link=https%3A%2F%2Fcoderabbit.ai&label=CodeRabbit+Reviews)](https://coderabbit.ai)
+[![release](https://img.shields.io/github/v/release/Vyeche/TerminalLauncher?include_prereleases&sort=semver)](https://github.com/Vyeche/TerminalLauncher/releases)
+[![Sponsor](https://img.shields.io/github/sponsors/Vyeche?label=Sponsor&logo=GitHub)](https://github.com/sponsors/Vyeche)
+[![security scan: gitleaks · semgrep · trivy](docs/badges/security-scan.svg)](SECURITY.md#how-the-code-is-checked)
+
 A small GTK 4 / libadwaita app for Linux (made on Pop!_OS COSMIC, and new: macOS, not yet tried on a
 real Mac) that keeps a list of the terminals
 you open every day and opens them with one click: coding-agent sessions (Claude Code, omp, opencode, Codex CLI),
@@ -7,9 +16,6 @@ a plain shell in a project folder, or a command you run often. Mark any of them 
 log in**.
 
 <p align="center"><img src="assets/terminal-launcher.svg" width="96" alt="Terminal Launcher icon"></p>
-
-<p align="center"><a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/Vyeche/TerminalLauncher?labelColor=171717&color=FF570A&label=CodeRabbit+Reviews" alt="CodeRabbit pull request reviews"></a>
-<a href="SECURITY.md#how-the-code-is-checked"><img src="docs/badges/security-scan.svg" alt="security scan: gitleaks · semgrep · trivy"></a></p>
 
 ![Terminal Launcher with two starred terminals under "★ Favorites" at the top and six more under "Terminals", each with a drag handle, a tick box, a ☆, a ⋮ menu and a ▶ button; Byte, a soft marshmallow buddy, stands in the right margin with a speech bubble saying good morning](docs/images/window.png)
 
