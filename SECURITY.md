@@ -45,6 +45,9 @@ Realistic problems we want to hear about:
 - On GitHub: CodeQL code scanning, OpenSSF Scorecard (`.github/workflows/scorecard.yml`; its
   findings are under Security → Code scanning), Dependabot security updates, and secret scanning with
   push protection.
+- Releases (from the next one on) carry a source tarball with signed build provenance
+  (`.github/workflows/release.yml`). Check one with
+  `gh attestation verify terminal-launcher-VERSION.tar.gz -R Vyeche/TerminalLauncher`.
 
 ## Supported versions
 
