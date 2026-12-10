@@ -3,6 +3,13 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-12-09
+- **Antigravity CLI sessions:** add an **Antigravity CLI session** (Google's `agy`) to the list. It
+  opens the folder and runs `agy --conversation=<ID>` (or plain `agy` for a new conversation), the
+  same way the other agents work, in every **Open in** mode. In your kitty window Byte also tells you
+  when Antigravity is done in a tab. Type the conversation ID yourself (`/resume` in `agy` shows it);
+  see [Entry types](Entry-Types).
+
 ## 2026-12-08
 - **Codex CLI sessions:** add a **Codex CLI session** to the list. It opens the folder and runs
   `codex resume <ID>` (or plain `codex` for a new session), the same way the other agents work, in

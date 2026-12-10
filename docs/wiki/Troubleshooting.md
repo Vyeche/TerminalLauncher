@@ -46,12 +46,12 @@ Move it to `~/.profile` and log out and in once. See [Entry types](Entry-Types#y
 - The **Session ID** is empty or mistyped. The row's second line says *new session* when it's empty.
 - For Claude Code, pick the session in **Start from a recent Claude session**, so the folder and the
   ID come from the same session.
-- For omp, opencode and Codex, use the ID you'd pass to `omp --resume`, `opencode --session` or
-  `codex resume`.
+- For omp, opencode, Codex and Antigravity, use the ID you'd pass to `omp --resume`,
+  `opencode --session`, `codex resume` or `agy --conversation` (in `agy`, `/resume` lists them).
 
 ### "Recent sessions" says *None found*
 There's no Claude Code history in `~/.claude/projects` yet. The list only shows Claude Code
-sessions; omp, opencode and Codex IDs have to be typed in.
+sessions; omp, opencode, Codex and Antigravity IDs have to be typed in.
 
 ### Nothing opened when I logged in
 1. Is any entry marked? Its second line should end in *starts at login*.
