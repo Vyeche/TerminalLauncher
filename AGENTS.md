@@ -174,5 +174,12 @@ desktop-file-validate $T/cfg/autostart/net.vyechi.TerminalLauncher.desktop   # a
   the second account (a write collaborator) with its GitHub no-reply address. Public commit
   messages keep `Co-Authored-By:` but not the `Claude-Session:` link; PRs and releases there get no
   "Generated with Claude Code" footer.
+- **Issues and pull requests start in plain words.** Every issue or PR body an agent writes (with
+  `gh pr create --body`, the API or the web form) follows the templates' order: **In plain words**
+  (1–2 sentences anyone could follow: no code names, file names or acronyms), **Type** (Bug fix ·
+  New feature · Improvement · Docs · Maintenance · Security), **Who notices** (people using the app,
+  contributors, or nobody), **Why**, **What changed** (or what you'd like, or steps to see it), **How
+  it was checked**, then **Technical details**, the only place for jargon. Titles say the outcome in
+  plain words ("Fix: Byte no longer hides behind the toasts", not "fix(cat): z-order in _overlay").
 - Commit or push only when the user asks; describe user-visible changes in `README.md` in the same
   commit.

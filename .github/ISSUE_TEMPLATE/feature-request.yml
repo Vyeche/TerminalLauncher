@@ -1,6 +1,6 @@
 name: Idea or feature request
 description: Something Terminal Launcher could do better or do next.
-title: "[idea] "
+title: "Idea: "
 labels:
   - enhancement
 body:
@@ -8,18 +8,65 @@ body:
     attributes:
       value: |
         Terminal Launcher aims to stay small: one window, one click to get your terminals and agent
-        sessions back, nothing that gets in the way.
+        sessions back, nothing that gets in the way. Start in plain words; the technical bits go at the bottom.
   - type: textarea
-    id: problem
+    id: plain
     attributes:
-      label: What are you trying to do?
+      label: In plain words
+      description: What you'd be able to do, in a sentence or two anyone could follow. No code names, file names or acronyms.
+      placeholder: "Let me open my morning set of terminals with one button."
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      options:
+        - Bug fix
+        - New feature
+        - Improvement
+        - Docs
+        - Maintenance (dependencies, CI, tooling)
+        - Security
+      default: 1
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who notices
+      options:
+        - People using the app
+        - Contributors
+        - Nobody (internal only)
+      default: 0
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
       description: The situation, not the solution, e.g. "I open the same four repos every morning in Alacritty".
     validations:
       required: true
   - type: textarea
     id: idea
     attributes:
-      label: What would help?
+      label: What you'd like
+      description: A short list of what it would do.
+  - type: textarea
+    id: checked
+    attributes:
+      label: How it could be checked
+      description: How you'd know it works, e.g. "with two entries ticked, one click opens both".
+  - type: markdown
+    attributes:
+      value: "### Technical details\nJargon is fine from here on."
+  - type: textarea
+    id: technical
+    attributes:
+      label: Technical details
+      description: Ideas for how it could work, related issues or pull requests, links.
   - type: checkboxes
     id: fit
     attributes:

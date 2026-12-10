@@ -1,6 +1,6 @@
 name: Bug report
 description: Something in Terminal Launcher doesn't work the way the README says.
-title: "[bug] "
+title: "Bug: "
 labels:
   - bug
 body:
@@ -8,42 +8,84 @@ body:
     attributes:
       value: |
         Thanks for reporting! [Troubleshooting](../wiki/Troubleshooting) covers the common problems.
-        Please leave out anything private: real session IDs, folder names you'd rather not share.
-  - type: dropdown
-    id: area
+        Start in plain words; the technical bits go at the bottom. Please leave out anything private:
+        real session IDs, folder names you'd rather not share.
+  - type: textarea
+    id: plain
     attributes:
-      label: Which part?
+      label: In plain words
+      description: What goes wrong, in a sentence or two anyone could follow. No code names, file names or acronyms.
+      placeholder: "When I open three entries at once, only the first one shows up."
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
       options:
-        - the list (rows, ticking, ▶, drag to reorder)
-        - Add / Edit (types, recent Claude sessions, folder picker)
-        - Open in: my kitty window
-        - Open in: one new window (GNOME Terminal)
-        - Open in: separate windows (COSMIC Terminal)
-        - Start when I log in
-        - install.sh
-        - command line (--all, --all-windows, --autostart)
-        - something else
+        - Bug fix
+        - New feature
+        - Improvement
+        - Docs
+        - Maintenance (dependencies, CI, tooling)
+        - Security
+      default: 0
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who notices
+      options:
+        - People using the app
+        - Contributors
+        - Nobody (internal only)
+      default: 0
     validations:
       required: true
   - type: textarea
-    id: what
+    id: why
     attributes:
-      label: What happened, and what did you expect?
+      label: Why it matters
+      description: How it gets in your way, and what you expected instead.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
-      description: What you clicked or ran, in order.
+      label: Steps to see it
+      description: What you clicked or ran, in order, as a short list.
+      placeholder: |
+        1. Tick three entries
+        2. Press "Add 3 to kitty"
+        3. Only one tab opens
     validations:
       required: true
   - type: textarea
-    id: dryrun
+    id: checked
     attributes:
-      label: Output of `python3 terminal-launcher.py --autostart --dry-run`
-      description: Prints the commands it would run, without opening anything (only for entries marked to start at login). Remove anything private.
-      render: text
+      label: How you checked
+      description: Does it happen every time? Anything you already tried? A screenshot helps.
+  - type: markdown
+    attributes:
+      value: "### Technical details\nJargon is fine from here on."
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - "the list (rows, ticking, ▶, drag to reorder)"
+        - "Add / Edit (types, recent Claude sessions, folder picker)"
+        - "Open in: my kitty window"
+        - "Open in: one new window (GNOME Terminal)"
+        - "Open in: separate windows (COSMIC Terminal)"
+        - "Start when I log in"
+        - "install.sh"
+        - "command line (--all, --all-windows, --autostart)"
+        - "Byte"
+        - "something else"
+    validations:
+      required: true
   - type: input
     id: desktop
     attributes:
@@ -52,8 +94,19 @@ body:
     validations:
       required: true
   - type: textarea
+    id: dryrun
+    attributes:
+      label: Output of `python3 terminal-launcher.py --autostart --dry-run`
+      description: Prints the commands it would run, without opening anything (only for entries marked to start at login). Remove anything private.
+      render: text
+  - type: textarea
     id: log
     attributes:
       label: Log
       description: For start-at-login problems, the last lines of ~/.cache/terminal-launcher/launcher.log.
       render: text
+  - type: textarea
+    id: links
+    attributes:
+      label: Anything else
+      description: Related issues or pull requests, links, error messages.
