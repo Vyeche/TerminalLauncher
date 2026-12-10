@@ -54,7 +54,7 @@ A list of entries, in the order the window shows them. A made-up example:
 | --- | --- |
 | `name` | shown in the list (the dialog fills in the folder's name if you leave it empty) |
 | `folder` | where the terminal starts; `~` works. **Required**: an entry without it is ignored |
-| `kind` | `claude`, `omp`, `opencode`, `codex`, `terminal` or `command`. Missing means `claude` |
+| `kind` | `claude`, `omp`, `opencode`, `codex`, `agy` (Antigravity CLI), `terminal` or `command`. Missing means `claude` |
 | `session` | agents only: the session ID to resume; empty starts a new session |
 | `command` | `command` only: what to run |
 | `autostart` | `true` to open at login. Only written when on; missing means off |

@@ -43,13 +43,14 @@ cat > "$CFG/sessions.json" <<EOF
  {"name": "Monitor", "folder": "$P", "kind": "command", "command": "htop", "autostart": true},
  {"name": "Resume", "folder": "$P", "kind": "claude", "session": "0a1b2c3d", "autostart": true},
  {"name": "Codex", "folder": "$P", "kind": "codex", "session": "4e5f6a7b", "autostart": true},
+ {"name": "Antigravity", "folder": "$P", "kind": "agy", "session": "9c8d7e6f", "autostart": true},
  {"name": "Not at login", "folder": "$P", "kind": "terminal"}]
 EOF
 for mode in kitty tabs windows; do
   echo "{\"open_mode\": \"$mode\"}" > "$CFG/settings.json"
   out="$(python3 "$APP" --autostart --dry-run 2>&1)"; rc=$?
   [ $rc -eq 0 ] && ok "$mode: exits 0" || { bad "$mode: exit $rc"; printf '%s\n' "$out" | sed 's/^/        /'; }
-  for want in "omp;" "htop;" "claude --resume 0a1b2c3d --name Resume" "codex resume -- 4e5f6a7b"; do
+  for want in "omp;" "htop;" "claude --resume 0a1b2c3d --name Resume" "codex resume -- 4e5f6a7b" "agy --conversation=9c8d7e6f"; do
     grep -qF -- "$want" <<< "$out" && ok "$mode: runs $want" || bad "$mode: missing $want"
   done
   grep -q "Not at login" <<< "$out" && bad "$mode: opened an entry not marked for login" || ok "$mode: only login entries"
@@ -149,6 +150,8 @@ ev = run((0, ls(False, "claude --resume x", None, fg="claude")), (60, ls(True, "
 assert ev == ["Claude in API server is done. It might want you."], ev
 ev = run((0, ls(False, "codex resume x", None, fg="codex")), (60, ls(True, "codex resume x", 0)))
 assert ev == ["Codex in API server is done. It might want you."], ev
+ev = run((0, ls(False, "agy --conversation=x", None, fg="agy")), (60, ls(True, "agy --conversation=x", 0)))
+assert ev == ["Antigravity in API server is done. It might want you."], ev
 assert P("not json") == {} and P([{"tabs": [{"windows": [{}]}]}])[None]["tab"] == "a tab"
 win = lambda title, over, cwd: [{"tabs": [{"title": title, "title_overridden": over, "windows": [{"id": 1, "cwd": cwd}]}]}]
 assert P(win("make test SECRET=1", False, "/srv/web-site"))[1]["tab"] == "web-site", "used kitty's automatic title"
@@ -291,6 +294,29 @@ assert "codex" in kinds and set(tl.AGENTS) <= set(kinds)
 for k in kinds:   # a type can't be added to one table and forgotten in the others
     assert k in tl.KIND_HELP and k in tl.KIND_ICONS, k
 assert set(tl.AGENTS) == set(tl.AGENT_NAMES), set(tl.AGENTS) ^ set(tl.AGENT_NAMES)
+EOF
+python3 - "$APP" "$T" <<'EOF' && ok "Antigravity CLI: a new conversation runs agy, resume runs agy --conversation=<ID> (quoted), no --name" || bad "Antigravity CLI entry type"
+import importlib.util, os, subprocess, sys
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+tl.shell = lambda: "true"
+fake = os.path.join(sys.argv[2], "fake-agy"); os.makedirs(fake, exist_ok=True)
+with open(os.path.join(fake, "agy"), "w") as f:   # an agy that prints the arguments it was given
+    f.write('#!/bin/sh\nprintf "[%s]" "$@"; echo\n')
+os.chmod(os.path.join(fake, "agy"), 0o755)
+os.environ["PATH"] = fake + os.pathsep + os.environ["PATH"]
+def run(entry):
+    return subprocess.run(["bash", "-c", tl._inner(entry)], capture_output=True, text=True, timeout=10).stdout
+out = run({"kind": "agy", "session": "a1b2c3d4-e5f6-7890-abcd-ef1234567890"})
+assert "[--conversation=a1b2c3d4-e5f6-7890-abcd-ef1234567890]" in out and "[Antigravity exited." in out, out
+out = run({"kind": "agy"})
+assert "--conversation" not in out and "[Antigravity exited." in out, out   # a new conversation: plain agy
+out = run({"kind": "agy", "session": "x; echo pwned"})
+assert "[--conversation=x; echo pwned]" in out and "pwned" not in out.replace("echo pwned", ""), out   # quoted, not run as shell code
+assert "[--conversation=--help]" in run({"kind": "agy", "session": "--help"})   # an ID that looks like an option stays the flag's value
+assert "--name" not in tl._inner({"kind": "agy", "name": "x"}) + tl._inner({"kind": "agy", "name": "x", "session": "abc"})
+assert tl.describe({"kind": "agy"}) == "(new Antigravity session)"
+assert "agy" in [k for k, _ in tl.KINDS] and tl.AGENT_NAMES["agy"] == "Antigravity"
 EOF
 python3 - "$APP" <<'EOF' && ok "a command ending in ; or &, or with a # comment, still runs and leaves a shell" || bad "odd commands"
 import importlib.util, subprocess, sys
