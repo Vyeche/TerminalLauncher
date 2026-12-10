@@ -1,0 +1,47 @@
+# Release files: when a release is published on GitHub, packs the tagged source into a tarball,
+# records build provenance for it (GitHub's attestation store, signed through Sigstore), and attaches
+# the tarball and its Sigstore bundle (.sigstore.json) to the release, which Scorecard's
+# Signed-Releases check looks for. Check a download with:
+#   gh attestation verify terminal-launcher-TAG.tar.gz -R Vyeche/TerminalLauncher
+# It runs only on published releases (made by the owner), never on a pull request's code.
+name: Release files
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  attest:
+    name: attest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write       # attach files to the release
+      id-token: write       # sign the attestation through Sigstore
+      attestations: write   # store it with GitHub
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pack the tagged source
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # A tag like release/v1.2 would put a slash in the file name; keep it flat.
+          name="terminal-launcher-$(printf '%s' "${TAG#v}" | tr -c 'A-Za-z0-9._-' '-')"
+          git archive --format=tar.gz --prefix="$name/" -o "$name.tar.gz" "refs/tags/$TAG"
+          echo "TARBALL=$name.tar.gz" >> "$GITHUB_ENV"
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8  # v4.2.2
+        with:
+          subject-path: ${{ env.TARBALL }}
+      - name: Attach the tarball and its Sigstore bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" "$TARBALL.sigstore.json"
+          gh release upload "$TAG" "$TARBALL" "$TARBALL.sigstore.json" --clobber -R "$GITHUB_REPOSITORY"
