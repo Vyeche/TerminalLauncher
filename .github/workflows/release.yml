@@ -29,7 +29,8 @@ jobs:
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          name="terminal-launcher-${TAG#v}"
+          # A tag like release/v1.2 would put a slash in the file name; keep it flat.
+          name="terminal-launcher-$(printf '%s' "${TAG#v}" | tr -c 'A-Za-z0-9._-' '-')"
           git archive --format=tar.gz --prefix="$name/" -o "$name.tar.gz" "refs/tags/$TAG"
           echo "TARBALL=$name.tar.gz" >> "$GITHUB_ENV"
       - id: attest
