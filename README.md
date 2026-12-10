@@ -224,6 +224,7 @@ python3 terminal-launcher.py --all          # every saved entry as tabs in one G
 python3 terminal-launcher.py --all-windows  # every saved entry in its own window
 python3 terminal-launcher.py --autostart    # the entries marked "Start when I log in"
 python3 terminal-launcher.py --sounds       # plays each of the launcher's little sounds once
+python3 terminal-launcher.py --help         # lists these options
 ```
 Add `--dry-run` to `--autostart` to print the commands instead of running them.
 

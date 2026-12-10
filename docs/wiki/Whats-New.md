@@ -3,6 +3,16 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-12-10
+- **Small fixes:**
+  - `--help` lists the command-line options. A mistyped option now says so instead of opening the
+    window (see [Command line](Command-Line)).
+  - If kitty couldn't open a tab, pressing ▶ again tries again right away. Before, it waited 8 seconds.
+  - Picking a network folder that isn't mounted says so instead of failing quietly.
+  - **Keep in list** doesn't add the same folder twice.
+  - Byte no longer counts a quick failed `git checkout` as a long task.
+  - If the start-at-login file can't be saved, your list is still saved, and the log says why.
+
 ## 2026-12-09
 - **Antigravity CLI sessions:** add an **Antigravity CLI session** (Google's `agy`) to the list. It
   opens the folder and runs `agy --conversation=<ID>` (or plain `agy` for a new conversation), the

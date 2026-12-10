@@ -128,7 +128,14 @@ def desktop_quote(arg):
 def sync_autostart(sessions):
     """Keep one login entry in ~/.config/autostart (on a Mac, a LaunchAgent in ~/Library/LaunchAgents):
     there while any entry is marked to start at login, gone when none is. It runs this script with
-    --autostart."""
+    --autostart. If that folder can't be written, the list is still saved and the log says why."""
+    try:
+        _sync_autostart(sessions)
+    except OSError as e:
+        log(f"couldn't update the login entry {AUTOSTART}: {e}")
+
+
+def _sync_autostart(sessions):
     if not any(s.get("autostart") for s in sessions):
         AUTOSTART.unlink(missing_ok=True)
         return
@@ -359,6 +366,12 @@ def _kitty_alive():
 _KITTY_STARTING = {}   # session tag → when its kitty tab was started (kitty_attach)
 
 
+def _not_starting(entries):
+    """Their tabs didn't open after all: a second ▶ should try again, not wait for them."""
+    for e in entries:
+        _KITTY_STARTING.pop(session_tag(e) or "", None)
+
+
 def kitty_tagged(data):
     """{tag: kitty window id} for the tabs whose agent session is running (tagged by `_inner`)."""
     found = {}
@@ -384,7 +397,9 @@ def kitty_attach(entries, switched=None):
     data = _kitty_ls()
     running, fresh, found = kitty_tagged(data), [], []
     now = time.monotonic()
-    starting = {t for t, when in _KITTY_STARTING.items() if now - when < 8 and t not in running}
+    for t in [t for t, when in _KITTY_STARTING.items() if now - when >= 8]:
+        del _KITTY_STARTING[t]                    # long enough: its tab has set the tag, or never will
+    starting = {t for t in _KITTY_STARTING if t not in running}
     for e in ok:
         tag = session_tag(e)
         if tag and (tag in running or tag in starting):
@@ -421,6 +436,7 @@ def kitty_attach(entries, switched=None):
         err = _spawn([KITTY, "-o", "allow_remote_control=socket-only", "--listen-on", KITTY_SOCK,
                       "--directory", folder, *shell_run(_inner(first, session_tag(first)))], folder)
         if err:
+            _not_starting(ok)
             return errs + [err]
         for _ in range(0 if DRY_RUN else 40):
             time.sleep(0.2)
@@ -428,6 +444,7 @@ def kitty_attach(entries, switched=None):
                 break
         else:
             if not DRY_RUN:
+                _not_starting(ok)
                 return errs + ["kitty started but isn't answering; try again"]
         if load_monitor():   # only a window we just opened; in the background so the UI stays responsive
             threading.Thread(target=move_when_focused, args=(_kitty_focused, "kitty window")).start()
@@ -442,8 +459,11 @@ def kitty_attach(entries, switched=None):
                                 "--cwd", os.path.expanduser(e["folder"]),
                                 *shell_run(_inner(e, session_tag(e)))], capture_output=True, text=True, timeout=5)
             if r.returncode:
+                _not_starting([e])
                 errs.append(f"{name}: {r.stderr.strip() or 'kitty refused'}")
         except (OSError, subprocess.TimeoutExpired) as ex:
+            if isinstance(ex, OSError):   # after a timeout the tab may still open: keep waiting for it
+                _not_starting([e])
             errs.append(f"{name}: {ex}")
     return errs
 
@@ -1489,6 +1509,13 @@ WATCH_BUSY = ("build", "test", "install", "deploy", "compile", "check", "lint", 
               "upgrade", "sync", "bundle", "release")
 
 
+def busy_cmd(cmd):
+    """A command worth watching: a build, test, install… ('cargo test', 'npm run build:prod', 'pytest'),
+    matched on whole words so 'git checkout' isn't 'check'."""
+    words = re.split(r"[\s:_-]+", cmd)[1:]
+    return any(b in words or cmd.endswith(b) for b in WATCH_BUSY)
+
+
 def short_cmd(cmdline):
     """'npm run build -- --watch' → 'npm run build'; 'sudo apt upgrade -y' → 'apt upgrade';
     'cd app && make test | tee log' → 'make test' (the last command of a chain, the first of a pipe).
@@ -1572,7 +1599,7 @@ def watch_events(prev, cur, now):
             continue
         if p["prompt"] and not c["prompt"]:                        # a command started
             c["since"] = now
-            if not c["agent"] and any(b in cmd.split()[1:] or cmd.endswith(b) for b in WATCH_BUSY):
+            if not c["agent"] and busy_cmd(cmd):
                 events.append(("start", None, f"{cmd} is running in {tab}. I'll keep an eye on it.", False))
         elif c["prompt"] and not p["agent"] and (not p["prompt"] or c.get("run") != p.get("run")):
             # a command finished (or a quick one started and finished between two looks)
@@ -1581,7 +1608,7 @@ def watch_events(prev, cur, now):
                 events.append(("fail", "oops", f"{cmd.split()[0]} isn't a command here. A typo?", False))
             elif status not in (0, None):
                 c["failed"] = cmd
-                if took >= 3 or any(b in cmd for b in WATCH_BUSY):
+                if took >= 3 or busy_cmd(cmd):
                     events.append(("fail", "oops", f"✗ {cmd} failed in {tab} (exit {status}). You've got this.", True))
             elif status == 0:
                 if p.get("failed") == cmd:
@@ -1644,6 +1671,9 @@ MODE_ROWS = [  # (mode key, choice label, explanation)
     ("windows", "Separate windows", "Each in its own Terminal window." if IS_MAC
      else "Each in its own COSMIC Terminal window."),
 ]
+
+
+NOT_LOCAL = "That folder isn't on this computer. Open it in Files first, then pick it again."
 
 
 def short_path(p):
@@ -1799,7 +1829,10 @@ class EditDialog(Adw.Window):
                 f = d.select_folder_finish(res)
             except GLib.Error:
                 return
-            if f:
+            if f and not f.get_path():   # a network place that isn't mounted: no path a terminal can open
+                self.folder_hint.set_label(NOT_LOCAL)
+                self.folder_hint.set_visible(True)
+            elif f:
                 self.folder.set_text(f.get_path())
                 if not self.name.get_text().strip():
                     self.name.set_text(Path(f.get_path()).name)
@@ -2221,6 +2254,8 @@ class Cat:
         w, h = self.size()
         if self.spot == "away":
             self.come_back()
+            if self.door:   # it's coming in by its door: that's the move (walking now would leave it behind)
+                return
         lx, g = b.get_x(), self.inset
         y = min(max(b.get_y() + b.get_height() / 2 - self.SIZE / 2, 6), h - self.SIZE - 6)
         if lx - g >= self.SIZE + 8:
@@ -3477,11 +3512,12 @@ class Window(Adw.ApplicationWindow):
         if not self.tips_on or key in getattr(self, "_declined", set()):
             return False
         seen = load_settings().get("tips_seen", [])
-        if key in (seen if isinstance(seen, list) else []):
+        seen = seen if isinstance(seen, list) else []
+        if key in seen:
             return False
         if not self.cat_on:
             label, cb = choices[0]
-            save_setting("tips_seen", list(seen) + [key])
+            save_setting("tips_seen", seen + [key])
             t = Adw.Toast(title=GLib.markup_escape_text(text), timeout=8, button_label=label)
             t.connect("button-clicked", lambda *_: cb())
             self._add_toast(t)
@@ -3490,8 +3526,7 @@ class Window(Adw.ApplicationWindow):
         self._declined = getattr(self, "_declined", set())
         self.cat.play("look", 0.8)
         self.cat.ask(text, choices + [("Not now", lambda: self._declined.add(key)),
-                                      ("Don't ask again", lambda: save_setting(
-                                          "tips_seen", list(load_settings().get("tips_seen", [])) + [key]))])
+                                      ("Don't ask again", lambda: self._never_ask(key))])
         self._later_sound("tip")
         return True
 
@@ -3814,6 +3849,9 @@ class Window(Adw.ApplicationWindow):
                 return
             if not f:
                 return
+            if not f.get_path():   # a network place that isn't mounted: no path a terminal can open
+                self._toast(NOT_LOCAL)
+                return
             entry = {"name": Path(f.get_path()).name, "folder": f.get_path(), "kind": "terminal"}
             errs = kitty_attach([entry]) if self.mode == "kitty" else [e for e in [launch(entry)] if e]
             if errs:
@@ -3825,7 +3863,15 @@ class Window(Adw.ApplicationWindow):
             self._add_toast(t)
         dlg.select_folder(self, None, done)
 
+    def _never_ask(self, key):
+        seen = load_settings().get("tips_seen", [])
+        save_setting("tips_seen", (seen if isinstance(seen, list) else []) + [key])
+
     def _save_quick(self, entry):
+        if any(s.get("kind") == "terminal" and os.path.realpath(os.path.expanduser(s["folder"])) ==
+               os.path.realpath(entry["folder"]) for s in self.sessions):
+            self._toast(f"{entry['name']} is already in the list")
+            return
         self.sessions.append(entry)
         save_sessions(self.sessions)
         self._rebuild()
@@ -3975,8 +4021,25 @@ def log(msg):
         pass
 
 
+USAGE = f"""Usage: terminal-launcher.py [option]
+With no option, the {APP_NAME} window opens.
+  --all          open every entry in the list as tabs of one terminal window
+  --all-windows  open every entry in a window of its own
+  --autostart    open the entries marked "Start when I log in" (what the login entry runs)
+  --dry-run      with any of these: only print what would open
+  --sounds       make and play the launcher's sounds, one after another
+  --help         show this help"""
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
+    if "--help" in args or "-h" in args:
+        print(USAGE)
+        sys.exit(0)
+    unknown = [a for a in args if a not in ("--all", "--all-windows", "--autostart", "--dry-run", "--sounds")]
+    if unknown:
+        print(f"Unknown option: {unknown[0]}\n\n{USAGE}", file=sys.stderr)
+        sys.exit(2)
     DRY_RUN = "--dry-run" in args
     if "--sounds" in args:   # hear the launcher's sounds, one after another
         for name in list(SOUNDS) + list(SOUND_MAKERS):

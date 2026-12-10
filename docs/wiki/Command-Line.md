@@ -18,6 +18,7 @@ The three switches open terminals and exit without showing the window.
 | `--autostart` | only the entries marked **Start when I log in**, after a 5 second wait, and logs the result | yes |
 | `--dry-run` | nothing: prints a `would start: …` line for each terminal instead | |
 | `--sounds` | nothing: plays each of the launcher's little sounds once (with `--dry-run`, only makes the files) | |
+| `--help` | nothing: lists these options | |
 
 `--all` and `--all-windows` never use kitty, whatever **Open in** says. `--autostart` does: in kitty
 mode it adds tabs to the launcher's kitty window. If you give more than one, `--autostart` wins over
@@ -28,6 +29,8 @@ mode it adds tabs to the launcher's kitty window. If you give more than one, `--
   folder is missing is skipped and the others still open; a kitty problem (*kitty isn't installed
   yet*, *kitty started but isn't answering*) stops the kitty tabs from opening.
 - Exit code **0** when everything opened, **1** when anything went wrong (even if the rest opened).
+- An option it doesn't know (a typo such as `--dry-rn`) opens nothing: it prints
+  `Unknown option: --dry-rn` and the list of options, and exits with **2**.
 - Only `--autostart` writes to the log, `~/.cache/terminal-launcher/launcher.log`, and not with
   `--dry-run`. See [Start at login](Start-At-Login#checking-it).
 
