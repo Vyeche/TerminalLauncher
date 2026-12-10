@@ -58,6 +58,29 @@ done
 grep -q "kitty" <<< "$(echo '{"open_mode": "kitty"}' > "$CFG/settings.json"; python3 "$APP" --autostart --dry-run 2>&1)" \
   && ok "kitty mode names kitty" || bad "kitty mode doesn't name kitty"
 check "--all --dry-run exits 0" python3 "$APP" --all --dry-run
+# --dry-run only prints: the list, the settings and the login entry stay exactly as they were
+check "--dry-run writes nothing (--autostart, --all, --all-windows, --sounds; tabs and kitty)" python3 - "$APP" "$CFG" "$XDG_CONFIG_HOME" "$P" <<'EOF'
+import json, os, sys
+APP, CFG, XDG_CONFIG_HOME, P = sys.argv[1:5]
+S, T = CFG + "/sessions.json", CFG + "/settings.json"
+A = XDG_CONFIG_HOME + "/autostart/net.vyechi.TerminalLauncher.desktop"
+def read(p): return open(p, "rb").read() if os.path.exists(p) else None
+def write(p, b):
+    if b is None:
+        if os.path.exists(p): os.remove(p)
+    else: open(p, "wb").write(b)
+orig = [read(p) for p in (S, T, A)]
+json.dump([{"name": "Agent", "folder": P, "kind": "terminal", "autostart": True}], open(S, "w"))
+ok = True
+for mode in ("tabs", "kitty"):
+    json.dump({"open_mode": mode}, open(T, "w"))
+    before = [read(p) for p in (S, T, A)]
+    for a in ("--autostart", "--all", "--all-windows", "--sounds"):
+        if os.system(f'"{sys.executable}" "{APP}" {a} --dry-run >/dev/null 2>&1'): ok = False
+    if [read(p) for p in (S, T, A)] != before: ok = False
+for p, b in zip((S, T, A), orig): write(p, b)
+sys.exit(0 if ok else 1)
+EOF
 # Move to monitor: with --dry-run it only prints the shortcut (it never touches /dev/uinput here)
 out="$(printf '{"open_mode": "kitty", "move_to_monitor": "down"}' > "$CFG/settings.json"; python3 "$APP" --autostart --dry-run 2>&1)"
 grep -q "would press Super+Shift+Alt+Down" <<< "$out" && ok "Move to monitor: a new kitty window is moved (dry-run)" \
@@ -116,6 +139,9 @@ assert sc("sudo apt upgrade -y") == "apt upgrade" and sc("FOO=bar git push origi
 assert sc("curl -H 'X-Note: hello' https://example.org") == "curl" and sc("/usr/bin/make test") == "make test"
 assert sc("cargo build --release") == "cargo build" and sc("") == "" and sc("echo 'unclosed") == "echo"
 assert sc("sleep 4; make test") == "make test" and sc("cd app && npm test | tee log") == "npm test", sc("sleep 4; make test")
+B = tl.busy_cmd
+assert B("cargo test") and B("npm run build:prod") and B("pytest") and B("make check") and B("npm install")
+assert not B("git checkout") and not B("git status") and not B("ls"), "busy words matched inside other words"
 class Boom(dict):
     def __getitem__(self, k): raise AssertionError("read env")
     def get(self, *a): raise AssertionError("read env")
@@ -143,6 +169,8 @@ assert any("✗ cargo test failed in API server (exit 101)" in e for e in ev) an
 assert run((0, idle), (2, ls(False, "gti status", 0)), (3, ls(True, "gti status", 127))) == ["gti isn't a command here. A typo?"]
 assert run((0, idle), (2, ls(False, "git push origin main", 0)), (5, ls(True, "git push origin main", 0)))[-1] == "Pushed from API server. Off it goes!"
 assert run((0, idle), (2, ls(False, "ls -la", 0)), (3, ls(True, "ls -la", 0))) == [], "quick commands stay quiet"
+assert run((0, idle), (2, ls(False, "git checkout x", 0)), (3, ls(True, "git checkout x", 1))) == [], \
+    "a quick failed git checkout counted as a long task (check)"
 assert run((0, idle), (2, ls(True, "gti status", 127))) == ["gti isn't a command here. A typo?"], "missed a quick typo"
 assert run((0, idle), (2, ls(True, "git push", 0)))[-1] == "Pushed from API server. Off it goes!"
 assert run((0, ls(True, "make", 0)), (2, ls(True, "make", 0))) == [], "nothing new, nothing said"
@@ -238,6 +266,23 @@ assert not tl.AUTOSTART.exists(), "still there with nothing marked"
 for e in s[:1]: e["autostart"] = True
 tl.save_sessions(s)
 EOF
+python3 - "$APP" "$T" <<'EOF' && ok "a login folder that can't be written: the list is still saved, and the log says why" || bad "unwritable autostart folder"
+import importlib.util, os, sys
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+blocker = os.path.join(sys.argv[2], "not-a-folder"); open(blocker, "w").close()
+tl.AUTOSTART = tl.Path(blocker) / "autostart" / "x.desktop"   # its "folder" is a file: every write fails
+tl.LOG = tl.Path(sys.argv[2]) / "unwritable.log"
+s = tl.load_sessions(); s[0]["autostart"] = True
+tl.save_sessions(s)
+assert tl.load_sessions()[0]["autostart"] is True, "the list wasn't saved"
+assert "couldn't update the login entry" in tl.LOG.read_text()
+EOF
+out="$(python3 "$APP" --help)" && grep -q "^Usage:" <<< "$out" && grep -q -- "--all-windows" <<< "$out" \
+  && ok "--help lists the options and opens nothing" || bad "--help"
+out="$(python3 "$APP" --dry-rn 2>&1)"; rc=$?
+[ "$rc" = 2 ] && grep -q "Unknown option: --dry-rn" <<< "$out" && grep -q "^Usage:" <<< "$out" \
+  && ok "a mistyped option says so (exit 2) instead of opening the window" || bad "unknown option (rc=$rc)"
 if command -v desktop-file-validate >/dev/null; then
   check "desktop-file-validate the login entry" desktop-file-validate "$XDG_CONFIG_HOME/autostart/net.vyechi.TerminalLauncher.desktop"
 else skip "desktop-file-validate (not installed)"; fi
@@ -384,6 +429,15 @@ assert not errs and sw == [] and log.count("--type=tab") == 1 and tl.KITTY_TAG i
 errs, sw, log = attach([A], [])                         # a second ▶ while its tab is still starting
 assert not errs and sw == ["A"] and "--type=tab" not in log, ("opened it twice", errs, sw, log)
 assert tl.kitty_attach([B]) == []                        # callers that don't ask for `switched`
+C = {"name": "C", "folder": d, "kind": "omp", "session": "sess-2"}
+with open(tl.KITTY, "w") as f:                          # kitty refuses to add the tab
+    f.write(f'#!/bin/sh\nfor a; do [ "$a" = ls ] && exec cat {shlex.quote(lsf)}; done\necho "$*" >> {shlex.quote(logf)}\nexit 1\n')
+errs, sw, log = attach([C], [])
+assert errs and sw == [] and "--type=tab" in log, (errs, sw, log)
+errs, sw, log = attach([C], [])                         # ▶ again: it tries again, not "still starting"
+assert errs and sw == [] and "--type=tab" in log, ("a failed tab blocked the retry", errs, sw, log)
+tl._KITTY_STARTING["old"] = tl.time.monotonic() - 9; attach([B], [])
+assert "old" not in tl._KITTY_STARTING, "markers from long ago are kept forever"
 # the tag is there while the agent runs, and gone once it exits (the shell left over isn't the session)
 fake = os.path.join(t, "fake-agent"); os.makedirs(fake, exist_ok=True)
 with open(os.path.join(fake, "claude"), "w") as f:
@@ -766,6 +820,14 @@ def act(app):
             ctx.iteration(False); time.sleep(0.02)
         assert len(played().splitlines()) == n, "sound played while Sounds is off"
         assert tl.load_settings()["sounds"] is False
+        seen0 = tl.load_settings().get("tips_seen", []); tl.save_setting("tips_seen", "tick")   # hand-edited
+        w._never_ask("x"); assert tl.load_settings()["tips_seen"] == ["x"], tl.load_settings()["tips_seen"]
+        tl.save_setting("tips_seen", seen0)
+        import tempfile
+        n, q = len(w.sessions), {"name": "quick", "folder": tempfile.mkdtemp(), "kind": "terminal"}
+        w._save_quick(dict(q)); w._save_quick(dict(q))   # Keep in list twice for the same folder
+        assert len(w.sessions) == n + 1, "the same folder was kept twice"
+        del w.sessions[-1]; tl.save_sessions(w.sessions); w._rebuild()
 
         # kitty: a session that's already open there is switched to, not opened (or counted) again
         real_attach, w.mode = tl.kitty_attach, "kitty"
@@ -889,6 +951,11 @@ def act(app):
         w.cat._door_step(d["t"] + 9)
         assert w.cat.spot == "floor" and not w.cat.gone and w.cat.area.get_can_target() and w.cat.x == d["bx"]
         assert w.cat.label.get_label() == "hello"
+        w.cat.spot, w.cat.gone, w.cat.exit_side = "away", True, "right"   # sent to a row while it's out:
+        w.cat.visit(w.rows[0]); d = w.cat.door                            # it comes in by its door, and
+        assert d and d["way"] == "in" and w.cat.spot == "arriving" and not w.cat.target and not w.cat.path, \
+            ("it set off for the row in the middle of its door", w.cat.spot, w.cat.target)   # walks no further
+        w.cat._door_step(d["t"] + 9); assert w.cat.spot == "floor" and w.cat.x == d["bx"]
         # resting and waking: it melts or lies down when asleep, and stretches when it wakes up
         w.cat.nap(); assert w.cat.rest in ("melt", "lie") and w.cat.was_asleep
         w.cat.anims = []; w.cat.slept_at = time.monotonic() - 5
