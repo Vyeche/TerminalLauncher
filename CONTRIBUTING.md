@@ -12,6 +12,20 @@ not a public issue.
 git clone https://github.com/Vyeche/TerminalLauncher.git && cd TerminalLauncher
 ```
 
+## Writing an issue or a pull request
+Start in plain words, and get more technical further down. The issue forms and the PR template
+follow this order; if you (or your AI agent) write the text yourself, please keep it:
+
+1. **In plain words**: one or two sentences anyone could follow, with no code names, file names or acronyms.
+2. **Type**: Bug fix, New feature, Improvement, Docs, Maintenance (dependencies, CI, tooling) or Security.
+3. **Who notices**: people using the app, contributors, or nobody (internal only).
+4. **Why**: the problem or need, in everyday terms.
+5. **What changed** (a PR), **What you'd like** (an idea) or **Steps to see it** (a bug): a short list.
+6. **How it was checked**: tests, a check by hand, screenshots.
+7. **Technical details**: files, functions, logs, links, issue numbers. Jargon is fine here.
+
+Titles say the outcome in plain words, e.g. "Fix: Byte no longer hides behind the toasts".
+
 ## Test your change
 Everything runs from one command, without touching your own list, terminals or kitty window:
 ```bash
