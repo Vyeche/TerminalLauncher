@@ -889,7 +889,7 @@ CAT_JOKES = [
     "Every session here gets resumed. Nobody gets left behind. Not even me.",
     "I tried to sudo a nap. Turns out I already had permission.",
     "Home is my favorite folder. It's the only one with a ~ on the door.",
-    "My naps always end with exit code 0.",
+    "I'd never run sudo rm -rf /. Where would I nap?",
     "I asked the shell for a hug. It said: command not found. I stayed anyway.",
 ]
 CAT_TIPS = [  # things you can check yourself in a shell or in the launcher
@@ -906,7 +906,7 @@ CAT_TIPS = [  # things you can check yourself in a shell or in the launcher
     "Tick a few rows, then Ctrl+Enter opens them together.",
     "Rows that open at login say \"starts at login\" under their name.",
     "In bash, Alt+. brings back the last word of your previous command.",
-    "ls -lh shows file sizes like 4.0K or 2.1M instead of raw bytes.",
+    "Before rm -rf, run ls with the same path to see what it would delete.",
 ]
 BADGES = [  # (id, emoji, name, how to earn it; None = a secret until earned)
     ("first-star", "⭐", "First star", "Star a terminal."),
