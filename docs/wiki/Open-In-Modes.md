@@ -74,6 +74,7 @@ Each entry gets **its own window**, in the first terminal of these that is insta
 | --- | --- |
 | COSMIC Terminal | `cosmic-term -w <folder> -- bash -lc '<command>'` |
 | GNOME Terminal | `gnome-terminal --working-directory=<folder> -- bash -lc '<command>'` |
+| Konsole | `konsole --workdir <folder> -e bash -lc '<command>'` |
 | your system's default | `x-terminal-emulator -e bash -lc 'cd <folder> && <command>'` |
 
 On a Mac, separate windows are Terminal.app windows and **One new window** is one iTerm2 window with

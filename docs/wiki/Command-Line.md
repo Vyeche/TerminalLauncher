@@ -14,7 +14,7 @@ The three switches open terminals and exit without showing the window.
 | --- | --- | --- |
 | *(none)* | the launcher's window (or brings an open one with the same list to the front; another `XDG_CONFIG_HOME` gets a window of its own) | |
 | `--all` | every entry, as tabs in one new GNOME Terminal window (separate windows without GNOME Terminal) | no |
-| `--all-windows` | every entry, each in its own window: COSMIC Terminal, else GNOME Terminal, else `x-terminal-emulator` | no |
+| `--all-windows` | every entry, each in its own window: COSMIC Terminal, else GNOME Terminal, else Konsole, else `x-terminal-emulator` | no |
 | `--autostart` | only the entries marked **Start when I log in**, after a 5 second wait, and logs the result | yes |
 | `--dry-run` | nothing: prints a `would start: …` line for each terminal instead | |
 | `--sounds` | nothing: plays each of the launcher's little sounds once (with `--dry-run`, only makes the files) | |

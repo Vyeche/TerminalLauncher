@@ -3,6 +3,11 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-12-21
+- **Konsole for separate windows:** if you have Konsole (KDE) and neither COSMIC Terminal nor GNOME
+  Terminal, **Separate windows** (and ▶) now open each entry in its own Konsole window, in the
+  entry's folder. Before, it fell back to `x-terminal-emulator` (see [Open in](Open-In-Modes#separate-windows)).
+
 ## 2026-12-10
 - **Small fixes:**
   - `--help` lists the command-line options. A mistyped option now says so instead of opening the
