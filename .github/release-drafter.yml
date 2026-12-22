@@ -1,22 +1,28 @@
-# Release Drafter's settings (the workflow is .github/workflows/release-drafter.yml).
+# Release Drafter's settings (the workflow is .github/workflows/release-drafter.yml). Version 8 format.
 name-template: "v$RESOLVED_VERSION"
 tag-template: "v$RESOLVED_VERSION"
 categories:
+  - type: pre-exclude
+    when:
+      label: skip-changelog
   - title: "New"
-    labels: [enhancement]
+    semver-increment: minor
+    when:
+      label: enhancement
   - title: "Fixes"
-    labels: [bug]
+    when:
+      label: bug
   - title: "Docs"
-    labels: [documentation]
+    when:
+      label: documentation
   - title: "Accessibility"
-    labels: [accessibility]
+    when:
+      label: accessibility
   - title: "Maintenance"
-    labels: [dependencies, ci]
-change-template: "- $TITLE (#$NUMBER, @$AUTHOR)"
-exclude-labels: [skip-changelog]
-version-resolver:
-  minor:
-    labels: [enhancement]
-  default: patch
+    when:
+      labels: [dependencies, ci]
+  - type: version-resolver
+    semver-increment: patch
+change-template: "- $CHANGE_TITLE ($CHANGE_REFERENCE, @$CHANGE_AUTHOR)"
 template: |
   $CHANGES
