@@ -874,6 +874,8 @@ CAT_WORDS = [  # (word, plain meaning): one per day
     ("kernel", "the core of the system, the part that talks to the hardware."),
     ("Wayland", "the newer way Linux apps put their windows on the screen."),
     ("TTY", "short for teletype; today it means a terminal device."),
+    ("alias", "a short name you give to a longer command."),
+    ("environment variable", "a named setting, like HOME, that programs can read."),
 ]
 CAT_JOKES = [
     "I tried to catch the cursor. It blinked first.",
@@ -888,6 +890,9 @@ CAT_JOKES = [
     "I counted your tabs. Then I needed a nap.",
     "Every session here gets resumed. Nobody gets left behind. Not even me.",
     "I tried to sudo a nap. Turns out I already had permission.",
+    "Home is my favorite folder. It's the only one with a ~ on the door.",
+    "I'd never run sudo rm -rf /. Where would I nap?",
+    "I asked the shell for a hug. It said: command not found. I stayed anyway.",
 ]
 CAT_TIPS = [  # things you can check yourself in a shell or in the launcher
     "In bash, cd - takes you back to the folder you were just in.",
@@ -902,6 +907,8 @@ CAT_TIPS = [  # things you can check yourself in a shell or in the launcher
     "Ctrl+Shift+Enter opens all your favorites at once.",
     "Tick a few rows, then Ctrl+Enter opens them together.",
     "Rows that open at login say \"starts at login\" under their name.",
+    "In bash, Alt+. brings back the last word of your previous command.",
+    "Before rm -rf, run ls with the same path to see what it would delete.",
 ]
 BADGES = [  # (id, emoji, name, how to earn it; None = a secret until earned)
     ("first-star", "⭐", "First star", "Star a terminal."),
