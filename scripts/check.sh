@@ -488,6 +488,22 @@ r = tl.recent_sessions()
 assert [x["session"] for x in r] == ["odd"] and r[0]["folder"] == "/tmp", r
 EOF
 
+echo "Separate windows: which terminal, and its command"
+python3 - "$APP" <<'EOF' && ok "separate windows: COSMIC, GNOME Terminal, Konsole, then x-terminal-emulator; Konsole gets the folder and command as separate arguments" || bad "terminal choice"
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("tl", sys.argv[1]); tl = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tl)
+tl.IS_MAC = False
+folder, inner = "/srv/my site/it's", "claude --resume 'a b'; echo done; exec bash"
+def argv(*installed):
+    tl.shutil.which = lambda name: f"/usr/bin/{name}" if name in installed else None
+    return tl.terminal_argv(folder, inner)
+assert argv("konsole") == ["konsole", "--workdir", folder, "-e", "bash", "-lc", inner], argv("konsole")
+assert argv("konsole", "gnome-terminal")[0] == "gnome-terminal"
+assert argv("konsole", "gnome-terminal", "cosmic-term")[0] == "cosmic-term"
+assert argv()[0] == "x-terminal-emulator"
+EOF
+
 echo "macOS (tried here by switching the app into Mac mode; nothing runs osascript or launchd)"
 python3 - "$APP" <<'EOF' && ok "Terminal.app, iTerm2 tabs, a LaunchAgent, zsh, no Move to monitor" || bad "macOS paths"
 import contextlib, importlib.util, io, plistlib, sys, tempfile

@@ -35,7 +35,7 @@ Install it to get tabs.
 
 ### ▶ opens a COSMIC Terminal window although Open in says "One new window"
 That's how it works: **▶** and **Folder…** open one terminal, so it gets a window of its own (COSMIC
-Terminal first, then GNOME Terminal). The tabs are for the button at the top.
+Terminal first, then GNOME Terminal, then Konsole). The tabs are for the button at the top.
 
 ### `command not found` in a new terminal
 Entries run in `bash -lc`, which reads `~/.profile` but stops early in most `~/.bashrc` files. A

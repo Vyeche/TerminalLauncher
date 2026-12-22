@@ -9,7 +9,7 @@ it writes is per user.
 - **At least one terminal** for the way you want things to open (see [Open in](Open-In-Modes)):
   - `kitty` for **My kitty window**
   - `gnome-terminal` for **One new window** (one window with a tab for each)
-  - `cosmic-term` for **Separate windows** (GNOME Terminal or `x-terminal-emulator` also work)
+  - `cosmic-term` for **Separate windows** (GNOME Terminal, Konsole or `x-terminal-emulator` also work)
 
 On a Mac, see [On a Mac](#on-a-mac) below.
 

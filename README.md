@@ -53,7 +53,7 @@ Code's own history (`~/.claude/projects`).
   and ▶ switches to its tab (tabs opened by an older version of the launcher aren't recognized).
 - **One new window**: one GNOME Terminal window with a tab for each.
 - **Separate windows**: each in its own COSMIC Terminal window (falls back to GNOME Terminal, then
-  `x-terminal-emulator`).
+  Konsole, then `x-terminal-emulator`).
 
 On a Mac: kitty (from `/Applications/kitty.app` too) with its socket in your private temp folder,
 **One new window** in iTerm2 (separate Terminal windows without it), **Separate windows** in

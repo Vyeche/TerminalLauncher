@@ -193,6 +193,8 @@ def terminal_argv(folder, inner):
         return ["cosmic-term", "-w", folder, "--", "bash", "-lc", inner]
     if shutil.which("gnome-terminal"):
         return ["gnome-terminal", f"--working-directory={folder}", "--", "bash", "-lc", inner]
+    if shutil.which("konsole"):
+        return ["konsole", "--workdir", folder, "-e", "bash", "-lc", inner]
     return ["x-terminal-emulator", "-e", "bash", "-lc", f"cd {shlex.quote(folder)} && {inner}"]
 
 
