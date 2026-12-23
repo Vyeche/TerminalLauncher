@@ -892,7 +892,7 @@ CAT_JOKES = [
     "I tried to sudo a nap. Turns out I already had permission.",
     "Home is my favorite folder. It's the only one with a ~ on the door.",
     "I'd never run sudo rm -rf /. Where would I nap?",
-    "I asked the shell for a hug. It said: command not found. I stayed anyway.",
+    "I asked the shell for a hug. It said command not found, so I stayed anyway.",
 ]
 CAT_TIPS = [  # things you can check yourself in a shell or in the launcher
     "In bash, cd - takes you back to the folder you were just in.",
@@ -908,7 +908,7 @@ CAT_TIPS = [  # things you can check yourself in a shell or in the launcher
     "Tick a few rows, then Ctrl+Enter opens them together.",
     "Rows that open at login say \"starts at login\" under their name.",
     "In bash, Alt+. brings back the last word of your previous command.",
-    "Before rm -rf, run ls with the same path to see what it would delete.",
+    "rm -rf also deletes hidden files and every folder inside. Check the path with ls -A first.",
 ]
 BADGES = [  # (id, emoji, name, how to earn it; None = a secret until earned)
     ("first-star", "⭐", "First star", "Star a terminal."),

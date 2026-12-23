@@ -3,6 +3,10 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-12-22
+- **More from Byte:** two new words (alias, environment variable), three new jokes and two new
+  "Did you know" tips, from a community contribution.
+
 ## 2026-12-21
 - **Konsole for separate windows:** if you have Konsole (KDE) and neither COSMIC Terminal nor GNOME
   Terminal, **Separate windows** (and ▶) now open each entry in its own Konsole window, in the

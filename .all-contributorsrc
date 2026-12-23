@@ -33,7 +33,8 @@
       "contributions": [
         "code",
         "doc",
-        "test"
+        "test",
+        "content"
       ]
     }
   ]
