@@ -4,6 +4,8 @@ Changes you'd notice, newest first. To get them: `git pull` in your clone, then 
 launcher (see [Installing](Installing#updating)).
 
 ## 2026-12-27
+- **Byte wears a red scarf:** wrapped round its neck, with a knot in front and two little tails. It
+  takes it off to sleep.
 - **Byte has a new look, drawn by the owner:** a round head, big dark eyes, a bold black line and
   flat white, in every pose: standing, looking around, waving, walking, jumping for joy, ta-da,
   sitting, a drowsy sit late in the evening, and asleep on its back or curled up on its tummy.

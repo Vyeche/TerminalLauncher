@@ -1,7 +1,8 @@
 # Byte and badges
 
 Byte is a little buddy drawn by the owner: a big round head, big dark eyes and no mouth, a small
-soft body with short arms and legs, in a bold black line and flat white. Every pose is one of the
+soft body with short arms and legs, in a bold black line and flat white, with a red scarf wrapped
+round its neck (off when it sleeps). Every pose is one of the
 owner's drawings (it was a soft marshmallow drawn in code from a pencil sketch until December 2026). It lives in the launcher's window. You never have to play with it or look after it: it's just there,
 and it does little things. (Until November 2026 Byte was a ginger cat.)
 

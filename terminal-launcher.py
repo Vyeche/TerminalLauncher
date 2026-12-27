@@ -961,7 +961,7 @@ def cat_pose(**kw):
          "facing": 1, "sleep": False, "held": False, "t": 0.0, "tada": False,
          "sparkle": False, "reach": 0.0, "scratch": 0.0, "snuggle": 0.0, "lie": 0.0, "melt": 0.0,
          "sprite": "", "kick": 0.0, "sky": 0.0, "nervous": 0.0, "emote": "", "emote_f": 0.0,
-         "talking": False, "alpha": 1.0, "shrink": 0.0, "shade": 0.0, "sway": 0.0}
+         "talking": False, "alpha": 1.0, "shrink": 0.0, "shade": 0.0, "sway": 0.0, "scarf_sway": True}
     p.update(kw)
     return p
 
@@ -1144,6 +1144,95 @@ def draw_emote(cr, kind, f, x, y, lift=0.0, length=2.4):
     cr.restore()
 
 
+SCARF_RED, SCARF_FOLD = (0.87, 0.13, 0.16), (0.64, 0.06, 0.11)
+# Where Byte's red scarf sits on each awake drawing, measured from the owner's drawings: the head's
+# middle (x, y) and radius, in canvas pixels; the turn of the neck in degrees (the scarf's middle swings
+# that way, to the right when positive); how wide the neck is (1: its usual width, from one notch
+# where the head meets a shoulder to the other); which way Byte faces (the knot sits a little to that
+# side); the sides ("L", "R") where an arm is up or out beside its head, so there's no notch there and
+# the band's end lies on the arm's root; and the chin: where the head's two bottom lines stop, left
+# (x, y) and right (x, y), in head units (radius 50) in the turned frame. The neck shows between
+# those two points, so the band's top edge joins them. Asleep it takes the scarf off.
+SCARF = {
+    "byte-1": (150.2, 114.2, 52.6, 0, 1.0, 0, "", (-12.6, 44.5, 13.2, 44.5)),
+    "byte-2": (147.3, 113.5, 52.4, 0, 0.96, 1, "", (-11.8, 44.7, 13.1, 44.7)),
+    "byte-3": (141.2, 114.7, 52.8, 4, 0.91, 0, "", (-8.2, 45.5, 16.8, 43.2)),
+    "byte-4": (149.0, 114.5, 52.8, 0, 0.95, 0, "R", (-12.4, 44.5, 16.1, 43.2)),
+    "byte-5": (153.3, 109.0, 52.3, -1.8, 0.9, 1, "", (-11.3, 45.2, 11.7, 44.7)),
+    "byte-6": (148.5, 108.9, 52.4, 0, 0.93, 1, "", (-11.0, 44.5, 12.9, 44.5)),
+    "byte-7": (153.3, 109.0, 52.4, -1.8, 0.9, 1, "", (-11.3, 45.2, 11.7, 44.5)),
+    "byte-8": (154.4, 109.0, 52.4, -1.8, 0.9, 1, "", (-10.5, 45.2, 11.6, 44.5)),
+    "byte-9": (155.5, 97.4, 52.8, 0, 1.0, 0, "LR", (-8.1, 43.7, 18.5, 41.2)),
+    "byte-10": (156.3, 125.3, 52.8, 0, 1.0, 0, "LR", (-20.2, 41.2, 8.3, 45.2)),
+    "byte-11": (150.5, 111.5, 52.8, 0, 1.0, 0, "LR", (-13.8, 43.5, 14.7, 43.5)),
+    "byte-12": (113.0, 131.9, 52.5, 31, 0.88, -1, "", (-10.4, 45.5, 12.7, 45.0)),
+    "byte-13": (146.8, 143.9, 52.7, 0, 1.0, 0, "", (-12.2, 43.7, 13.5, 43.7)),
+    "byte-14": (147.9, 148.6, 52.4, -3, 0.96, 0, "", (-13.0, 43.2, 13.0, 43.7)),
+    "byte-tada": (150.7, 113.2, 51.5, 0, 1.0, 0, "LR", (-13.4, 43.5, 13.9, 43.5)),
+    "byte-angry": (150.8, 113.2, 51.4, 0, 1.0, 0, "LR", (-13.5, 43.7, 14.8, 43.7)),
+}
+SCARF_WRAP = (33, 33, 28.5, 53)  # where a band end stops, behind the head, and how its lower edge bends there
+SCARF_LOW = 63                  # the band's lowest point, under the chin (the head's own is 50): snug
+# Where Byte's body leans or sits turned to the right, the tails' tips hang that far to the right (the owner's arrows)
+SCARF_HANG = {"byte-9": 6, "byte-13": 8, "byte-14": 8}
+SCARF_SAG = 1.5                 # how far the band's top edge sags between the chin's two lines
+
+
+def draw_scarf(cr, name, surface, t=0.0):
+    """Byte's red scarf (the owner's idea) on drawing `name`, wrapped round its neck with no neck
+    showing: one band whose top edge runs straight from one of the head's bottom lines to the other
+    (so it closes the chin and covers the neck between them), whose bottom edge sags a little and, at
+    each end, turns up and in round the side of the neck and goes behind the head. The head (its
+    circle, above the chin line) is cut out of the band, so the head stays in front. Then two tails
+    hanging straight down, swaying a little, and a knot on top of them."""
+    spot = SCARF.get(name)
+    if not spot:
+        return
+    import cairo
+    hx, hy, R, turn, wide, face, up, (cl, clv, cr_, crv) = spot
+    ink, line, low = (0.07, 0.07, 0.07), 3.8, SCARF_LOW
+    ang = -math.radians(turn)
+    ex, ey, bx, by = SCARF_WRAP
+    l, r = (1 if "L" in up else wide), (1 if "R" in up else wide)
+    slope, mu, hw = (crv - clv) / (cr_ - cl), (cl + cr_) / 2, (cr_ - cl) / 2
+
+    def chin(c, d):                                   # the chin line as a path from left to right: through
+        v = lambda u: clv + slope * (u - cl) + SCARF_SAG * (1 - (u - mu) ** 2 / hw ** 2) + d   # both points,
+        dv = lambda u: slope - 2 * SCARF_SAG * (u - mu) / hw ** 2                             # sagging between
+        a, b = -24, 24
+        c.line_to(a, v(a)); c.curve_to(a + 16, v(a) + 16 * dv(a), b - 16, v(b) - 16 * dv(b), b, v(b))
+    cr.save()
+    cr.translate(hx, hy); cr.scale(R / 50, R / 50)
+    cr.set_line_join(1); cr.set_line_cap(1)
+    cr.push_group()                                   # the band
+    cr.rotate(ang)
+    cr.move_to(-ex * l, ey); chin(cr, 0.5); cr.line_to(ex * r, ey)
+    cr.curve_to(bx * r, by, 14 * r, low, 0, low); cr.curve_to(-14 * l, low, -bx * l, by, -ex * l, ey)
+    cr.close_path()
+    cr.set_source_rgb(*SCARF_RED); cr.fill_preserve(); cr.set_source_rgb(*ink); cr.set_line_width(line); cr.stroke()
+    for s in (-1, 1):                                 # a fold on each side
+        k = s * (1 if ("L", "R")[s > 0] in up else wide)
+        cr.move_to(k * 10, low - 6); cr.curve_to(k * 15, low - 7, k * 19, low - 9, k * 22, low - 13)
+        cr.set_source_rgb(*SCARF_FOLD); cr.set_line_width(2); cr.stroke()
+    cr.move_to(-60, -60); cr.line_to(-60, 30); chin(cr, -1.4); cr.line_to(60, 30); cr.line_to(60, -60)
+    cr.close_path(); cr.clip()                        # the head, above its chin line, stays in front
+    cr.arc(0, 0, 49.2, 0, 2 * math.pi); cr.set_operator(cairo.OPERATOR_CLEAR); cr.fill()
+    cr.pop_group_to_source(); cr.paint()
+    mid = low - 7                                     # the knot's place: the band's middle
+    cr.translate(-mid * math.sin(ang) + 5 * face, mid * math.cos(ang) - 59)
+    sway, hang = 1.2 * math.sin(t * 3), SCARF_HANG.get(name, 0)
+    for s in (-1, 1):                                 # the tails, mirrored, hanging straight down
+        cr.move_to(0, 63); cr.curve_to(s * 3 + 0.3 * hang, 73, s * 3 + sway + 0.6 * hang, 83, s * 7 + sway + hang, 96)
+        cr.curve_to(s * 16 + sway + 0.8 * hang, 88, s * 17 + 0.4 * hang, 76, s * 6, 62); cr.close_path()
+        cr.set_source_rgb(*SCARF_RED); cr.fill_preserve(); cr.set_source_rgb(*ink); cr.set_line_width(line); cr.stroke()
+    w, h, rr = 15, 16, 5                              # the knot: a rounded square
+    x, y = -w / 2, 59 - h / 2
+    cr.new_path(); cr.arc(x + w - rr, y + rr, rr, -math.pi / 2, 0); cr.arc(x + w - rr, y + h - rr, rr, 0, math.pi / 2)
+    cr.arc(x + rr, y + h - rr, rr, math.pi / 2, math.pi); cr.arc(x + rr, y + rr, rr, math.pi, 1.5 * math.pi); cr.close_path()
+    cr.set_source_rgb(*SCARF_RED); cr.fill_preserve(); cr.set_source_rgb(*ink); cr.set_line_width(line); cr.stroke()
+    cr.restore()
+
+
 def draw_art(cr, size, p):
     """Draw Byte from the owner's drawings (`art_for`) in its size × size square (130 units, the floor
     at 125), with the code's own soft floor shadow, hop, wobble, squash, door fade and sparkles.
@@ -1180,6 +1269,7 @@ def draw_art(cr, size, p):
     cr.scale(-k if flip else k, k)
     cr.translate(-ax, -ay)
     cr.set_source_surface(surface, 0, 0); cr.paint()
+    draw_scarf(cr, name, surface, p.get("t", 0.0) if p.get("scarf_sway", True) else 0.0)   # still if animations are off
     cr.restore()
     if p.get("kick"):                                 # the pebble it kicked, rolling off and fading
         f = p["kick"]
@@ -2872,6 +2962,7 @@ class Cat:
         p["look_side"] = self.look_side
         p["talking"] = bool(self.typing)
         p["t"] = time.monotonic()
+        p["scarf_sway"] = Gtk.Settings.get_default().get_property("gtk-enable-animations")   # the scarf's tails
         p["sleep"] = self.asleep() and not self.target and (
             not self.anims if self.rest not in ("sprite", "belly")   # (from the drawings it stays down while
             else not any(a[2] == "stretch" for a in self.anims))     # it talks or blinks; only waking gets it up)
