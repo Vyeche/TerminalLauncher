@@ -3,6 +3,22 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-12-27
+- **Byte has a new look, drawn by the owner:** a round head, big dark eyes, a bold black line and
+  flat white, in every pose: standing, looking around, waving, walking, jumping for joy, ta-da,
+  sitting, a drowsy sit late in the evening, and asleep on its back or curled up on its tummy.
+- **Byte is calmer and livelier:** its eyes no longer flicker as you move the mouse, and it doesn't
+  wave at every word it says. Now and then it looks up at the sky, kicks a pebble or gets a little
+  nervous. When it says something, a little symbol pops up by its head (! ? a heart, a note, a light
+  bulb for tips, a sweat drop). Each one springs in and moves its own way: the ! hops, the ? tilts,
+  the heart beats, the bulb lights up. When you poke it too much, Byte throws its arms up and frowns.
+- **Byte sleeps on its back:** at night and when it naps, Byte flops onto its back and snores. Its
+  belly rises and falls, and a sleep bubble grows until it pops. Then Byte blinks awake for a moment,
+  flops an arm out and drifts off again. Drawn by the owner. It's silent, and with animations off
+  it just sleeps (see [Byte the cat and badges](Byte-the-Cat)).
+- **A poke wakes Byte at night too** (for half an hour, like **Wake up**). Before, a poke at night
+  only stood it up for a moment.
+
 ## 2026-12-22
 - **More from Byte:** two new words (alias, environment variable), three new jokes and two new
   "Did you know" tips, from a community contribution.

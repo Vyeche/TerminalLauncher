@@ -952,16 +952,279 @@ def cat_pose(**kw):
     excited). blush 1 (True): strong red cheeks (super happy). Byte has no mouth, ears or tail: those
     keys move its arms. reach 0..1: a big stretch (arms straight up, tall). scratch 0..1: one hand
     rubbing the side of its head. snuggle 0..1: leaning in and swaying, hugging itself. lie 0..1:
-    lying down on its side. melt 0..1: resting flat, like a warm marshmallow. shade 0..1, alpha 0..1
+    lying down on its side. melt 0..1: resting flat, like a warm marshmallow. sprite: a drawing
+    of Byte asleep ("byte-sleep-3", "byte-16"); every other pose picks a drawing too (`art_for`). shade 0..1, alpha 0..1
     and shrink 0..1: stepping into its door's dark doorway (going dark, then fading). sway -1..1: the
     chest pushed out to one side, a proud happy curve (the head and feet stay where they are)."""
     p = {"eyes": "open", "blink_l": 0.0, "blink_r": 0.0, "mouth": "w", "ears": 0.0, "ear": 0.0, "tail": 0.0,
          "hop": 0.0, "paw": 0.0, "look": 0.0, "look_y": 0.0, "blush": 0.35, "squash": 0.0, "tilt": 0.0, "step": None,
          "facing": 1, "sleep": False, "held": False, "t": 0.0, "tada": False,
          "sparkle": False, "reach": 0.0, "scratch": 0.0, "snuggle": 0.0, "lie": 0.0, "melt": 0.0,
-         "alpha": 1.0, "shrink": 0.0, "shade": 0.0, "sway": 0.0}
+         "sprite": "", "kick": 0.0, "sky": 0.0, "nervous": 0.0, "emote": "", "emote_f": 0.0,
+         "talking": False, "alpha": 1.0, "shrink": 0.0, "shade": 0.0, "sway": 0.0}
     p.update(kw)
     return p
+
+
+BYTE_ART = Path(__file__).resolve().parent / "assets"   # the owner's drawings of Byte: byte/byte-1..16.png
+SNORE_LOOP = 120.0                                 # (awake, one canvas each) and byte-sleep/byte-sleep-1..8.png
+ART_SCALE, ART_FLOOR = 0.457, 270                  # (on its back, snoring); one round of the snoring, in seconds
+SLEEP_SCALE = 0.40                                 # awake frames: units a pixel, and where the floor is on their canvas
+_art = {}
+
+
+def art(name):
+    """One of the owner's drawings of Byte ("byte-5", "byte-sleep-3") as a cairo surface, or None if
+    the file is missing (then Byte is drawn the old way, `draw_cat`'s archived pencil look)."""
+    if name not in _art:
+        import cairo
+        folder = "byte-sleep" if name.startswith("byte-sleep") else "byte"
+        try:
+            _art[name] = cairo.ImageSurface.create_from_png(str(BYTE_ART / folder / f"{name}.png"))
+        except Exception:
+            _art[name] = None
+    return _art[name]
+
+
+def sleep_frame(n):
+    """Frame n (1..8) of the owner's sleeping sprite sheet (on its back), or None if it's missing."""
+    return art(f"byte-sleep-{n}")
+
+
+def art_for(p):
+    """Which of the owner's drawings shows pose `p`, and whether to mirror it: (name, mirrored).
+    The walk faces right, the stoop faces left; looking aside turns the look-right frame."""
+    facing = p.get("facing", 1)
+    if p.get("held"):
+        return "byte-10", facing < 0                  # carried: arms out, wide eyes (asleep too)
+    if p.get("sprite"):
+        return p["sprite"], facing < 0
+    eyes, step = p["eyes"], p.get("step")
+    if p.get("kick"):                                 # kicking a pebble: one foot out, back, out
+        return ("byte-6" if int(p["kick"] * 6) % 2 else "byte-1"), facing < 0
+    if p.get("sky"):                                  # looking up at the sky
+        return "byte-3", facing < 0
+    if p.get("nervous"):                              # nervous: quick glances one way and the other
+        return "byte-2", int(p["nervous"] * 5) % 2 == 1
+    if step is not None:                              # walking: four steps
+        return f"byte-{5 + int((step % (2 * math.pi)) / (math.pi / 2)) % 4}", facing < 0
+    if p["hop"] > 0.05 or eyes == "star" or p.get("sparkle"):
+        return "byte-9", facing < 0                   # a happy jump
+    if p.get("tada"):
+        return "byte-tada", facing < 0                # ta-da, both arms up
+    if p["paw"] > 0 or (p["mouth"] == "meow" and not p.get("talking")):
+        return "byte-4", facing < 0                   # waving, or a hand up (not for every word it types)
+    if p.get("snuggle", 0) > 0.3:
+        return "byte-13", facing < 0                  # sitting, cozy
+    if p.get("reach", 0) > 0.3 or eyes in ("happy", "love") or p["blush"] is True:
+        return "byte-tada", facing < 0                # happy: arms up
+    if eyes == "scared" or p["mouth"] == "o":
+        return "byte-10", facing < 0
+    if eyes == "angry":
+        return "byte-angry", facing < 0               # angry: arms up, frowning, its anger mark drawn in
+    if p.get("scratch", 0) > 0.3:
+        return "byte-12", facing > 0                  # stooped, puzzled (drawn facing left)
+    if eyes == "sleepy":
+        return "byte-14", facing < 0                  # sitting, drowsy
+    if eyes == "wide":
+        return "byte-3", facing < 0
+    side = p.get("look_side")
+    if side is None:
+        look = p.get("look", 0.0)
+        side = 0 if abs(look) <= 0.35 else (1 if look > 0 else -1)
+    if side:                                          # eyes to the side (the pointer)
+        return "byte-2", side < 0
+    return "byte-1", facing < 0
+
+
+EMOTE_AT = (99.0, 20.0)    # its symbols: up and to the right of its head, with a little room
+EMOTES = ("!", "?", "heart", "note", "sweat", "dots", "idea", "anger", "music")   # its little balloons
+
+
+def emote_for(text):
+    """The little balloon Byte shows while it says `text`."""
+    t = text.strip()
+    if t.startswith("Did you know"):
+        return "idea"
+    if t.endswith("?"):
+        return "?"
+    if any(w in t for w in ("Hmph", "Hey!", "not a button")):
+        return "anger"
+    if any(w in t for w in ("Oops", "Uh-oh", "didn't", "couldn't", "failed", "wrong")):
+        return "sweat"
+    if any(w in t for w in ("badge", "Ta-da", "best", "tickles", "nice")):
+        return "heart"
+    if t.endswith("!"):
+        return "!"
+    return "dots"
+
+
+def _back_out(u):
+    """0 → 1 with a little overshoot past 1 at the end: a springy pop."""
+    u = min(1.0, max(0.0, u)) - 1
+    return 1 + u * u * (2.7 * u + 1.7)
+
+
+def draw_emote(cr, kind, f, x, y, lift=0.0, length=2.4):
+    """A symbol by its head at (x, y) (no balloon), with a thin white edge so it shows on any theme.
+    It springs in, moves in its own little way while it shows (a hop for !, a tilt for ?, a beat for
+    the heart and the anger mark, a drip for sweat, dots one by one, a bulb that lights up, a note
+    that floats), and fades at the end of f 0..1 (`length` seconds in all). Original shapes."""
+    if kind not in EMOTES or f <= 0 or f >= 1:
+        return
+    t = f * length
+    pop = _back_out(t / 0.32)
+    fade = 1.0 if f < 0.85 else (1 - f) / 0.15
+    ink = (0.07, 0.07, 0.07)
+    big = 1.75 if kind != "anger" else 2.2
+    dx = dy = rot = 0.0
+    beat = 1.0
+    if kind == "!" and t > 0.3:                       # two quick hops, then still
+        dy = -3.2 * abs(math.sin((t - 0.3) * 2 * math.pi / 0.5)) if t < 1.3 else 0.0
+    elif kind == "?":                                 # tilts its head side to side
+        rot = 0.28 * math.sin(t * 5.5) * min(1.0, t / 0.4)
+    elif kind in ("heart", "anger"):                  # a beat (the anger mark throbs faster)
+        k = 7.0 if kind == "heart" else 10.0
+        beat = 1 + (0.14 if kind == "heart" else 0.2) * max(0.0, math.sin(t * k)) ** 4
+    elif kind in ("note", "music"):                   # floats up, swaying
+        dy, dx, rot = -3.0 * t, 1.6 * math.sin(t * 4.5), 0.18 * math.sin(t * 4.5)
+    elif kind == "sweat":                             # a drip that slides down a little
+        dy = 4.0 * min(1.0, max(0.0, t - 0.3) / 1.2)
+    y = max(y - lift, 14.0)                           # (stays inside Byte's square on a hop)
+    cr.save(); cr.translate(x + dx, y + dy - 3 * (1 - min(1.0, pop))); cr.rotate(rot)
+    cr.scale(big * pop * beat, big * pop * beat)
+    cr.push_group()
+    cr.set_line_cap(1); cr.set_line_join(1)
+    if kind == "!":
+        cr.move_to(0, -5); cr.line_to(0, 1.5); cr.set_source_rgb(*ink); cr.set_line_width(2.6); cr.stroke()
+        cr.arc(0, 5, 1.4, 0, 2 * math.pi); cr.fill()
+    elif kind == "?":
+        cr.move_to(-3, -2.5); cr.curve_to(-3, -7, 3.5, -7, 3.5, -2.8); cr.curve_to(3.5, 0, 0, 0, 0, 2.2)
+        cr.set_source_rgb(*ink); cr.set_line_width(2.2); cr.stroke(); cr.arc(0, 5.4, 1.3, 0, 2 * math.pi); cr.fill()
+    elif kind == "heart":
+        _heart(cr, 0, 0.6, 5.2); cr.set_source_rgb(*CAT_RED); cr.fill()
+    elif kind in ("note", "music"):
+        cr.set_source_rgb(*ink); cr.set_line_width(1.6)
+        cr.move_to(1.8, 3.5); cr.line_to(1.8, -5.5); cr.curve_to(3.5, -4, 5, -3.5, 4.8, -1.5); cr.stroke()
+        cr.save(); cr.translate(-0.4, 3.8); cr.scale(2.4, 1.8); cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore(); cr.fill()
+    elif kind == "sweat":
+        cr.save(); cr.scale(1 - 0.08 * math.sin(t * 6) ** 2, 1 + 0.12 * math.sin(t * 6) ** 2)   # a wobble
+        cr.move_to(0, -5.5); cr.curve_to(3.5, -1, 4, 1.5, 4, 2.5); cr.arc(0, 2.5, 4, 0, math.pi); cr.curve_to(-4, 1.5, -3.5, -1, 0, -5.5)
+        cr.restore()
+        cr.set_source_rgb(0.55, 0.78, 0.98); cr.fill_preserve(); cr.set_source_rgb(*ink); cr.set_line_width(1.2); cr.stroke()
+    elif kind == "dots":                              # one, two, three, again
+        cr.set_source_rgb(*ink)
+        shown = 1 + int(max(0.0, t - 0.2) / 0.3) % 4
+        for n, ddx in enumerate((-4, 0, 4)):
+            if n < shown:
+                cr.arc(ddx, 0.5, 1.4, 0, 2 * math.pi); cr.fill()
+    elif kind == "idea":                              # the bulb lights up with little rays, twice
+        on = t > 0.35 and int((t - 0.35) / 0.35) % 2 == 0 and t < 1.8 or t >= 1.8
+        cr.arc(0, -1.2, 3.8, 0, 2 * math.pi)
+        cr.set_source_rgb(*(CAT_GOLD if on else (0.93, 0.9, 0.75))); cr.fill_preserve()
+        cr.set_source_rgb(*ink); cr.set_line_width(1.2); cr.stroke()
+        cr.rectangle(-1.8, 3, 3.6, 2.4); cr.fill()
+        if on:
+            cr.set_source_rgb(*CAT_GOLD); cr.set_line_width(1.1)
+            for a in (-2.6, -2.0, -1.57, -1.14, -0.54):
+                cr.move_to(6 * math.cos(a), -1.2 + 6 * math.sin(a)); cr.line_to(8.2 * math.cos(a), -1.2 + 8.2 * math.sin(a))
+            cr.stroke()
+    elif kind == "anger":
+        cr.set_source_rgb(*CAT_RED); cr.set_line_width(1.8)
+        for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+            cr.move_to(sx * 1.2, sy * 4.5); cr.curve_to(sx * 1.2, sy * 1.6, sx * 1.6, sy * 1.2, sx * 4.5, sy * 1.2); cr.stroke()
+    symbol = cr.pop_group()
+    cr.push_group()
+    cr.set_source_rgb(1, 1, 1)                        # a thin white edge all round
+    for i in range(12):
+        a = i * math.pi / 6
+        cr.save(); cr.translate(0.7 * math.cos(a), 0.7 * math.sin(a)); cr.mask(symbol); cr.restore()
+    cr.set_source(symbol); cr.paint()
+    cr.pop_group_to_source(); cr.paint_with_alpha(fade)
+    cr.restore()
+
+
+def draw_art(cr, size, p):
+    """Draw Byte from the owner's drawings (`art_for`) in its size × size square (130 units, the floor
+    at 125), with the code's own soft floor shadow, hop, wobble, squash, door fade and sparkles.
+    Returns False if a drawing is missing."""
+    if (p.get("melt", 0) > 0 or p.get("lie", 0) > 0) and not p.get("held"):
+        return False                                  # resting without the sleep drawings: the old look
+    name, flip = art_for(p)
+    surface = art(name)
+    if not surface:
+        return False
+    import cairo
+    alpha, shade, shrink = p.get("alpha", 1.0), p.get("shade", 0.0), p.get("shrink", 0.0)
+    asleep = name.startswith("byte-sleep") or name in ("byte-15", "byte-16")
+    lift = 0.0 if asleep else 10.0 * p["hop"]
+    cr.save(); cr.scale(size / 130, size / 130)
+    if alpha < 1 or shade > 0:
+        cr.push_group()
+    if not p.get("held") and alpha > 0 and not name.startswith("byte-sleep"):   # (that one has its own)
+        k = max(0.0, 1 - 0.04 * lift)
+        cr.save(); cr.translate(65, 125.5); cr.scale((34 if asleep else 24) * k, 3.6 * k)
+        cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore()
+        cr.set_source_rgba(0, 0, 0, 0.13 * alpha * (1 - shade)); cr.fill()
+    cr.save()
+    cr.translate(65, 125 - lift)
+    cr.rotate(p["tilt"] * 0.6)                        # a wobble, about its feet
+    sq = max(-1.0, min(1.0, p["squash"]))
+    cr.scale(1 + 0.08 * sq, 1 - 0.08 * sq)
+    if shrink:
+        cr.scale(1 - 0.35 * shrink, 1 - 0.35 * shrink)
+    if name.startswith("byte-sleep"):
+        k, ax, ay = SLEEP_SCALE, surface.get_width() / 2, surface.get_height()
+    else:
+        k, ax, ay = ART_SCALE, surface.get_width() / 2, ART_FLOOR
+    cr.scale(-k if flip else k, k)
+    cr.translate(-ax, -ay)
+    cr.set_source_surface(surface, 0, 0); cr.paint()
+    cr.restore()
+    if p.get("kick"):                                 # the pebble it kicked, rolling off and fading
+        f = p["kick"]
+        if f > 0.5:
+            g = (f - 0.5) / 0.5
+            d = 1 if not flip else -1
+            cr.save(); cr.translate(65 + d * (14 + 26 * g), 123.5 - 5 * math.sin(math.pi * min(1.0, g * 2)) * (1 - g))
+            cr.rotate(g * 6); cr.scale(3.0, 2.3); cr.arc(0, 0, 1, 0, 2 * math.pi); cr.restore()
+            cr.set_source_rgba(0.55, 0.53, 0.5, 1 - g); cr.fill()
+    if p.get("sparkle"):                              # super excited: sparkles all around it
+        t = p.get("t", 0.0)
+        for i, (x, y, r) in enumerate(((20, 52, 5.5), (110, 46, 6.5), (14, 92, 4.0), (117, 88, 4.8),
+                                       (32, 28, 3.6), (99, 24, 4.2))):
+            k = 0.65 + 0.35 * math.sin(t * 7 + i * 1.9)
+            _sparkle(cr, x, y - lift, r * k); cr.set_source_rgb(*CAT_GOLD); cr.fill_preserve()
+            cr.set_source_rgb(0.07, 0.07, 0.07); cr.set_line_width(0.9); cr.stroke()
+    if p.get("emote") and not asleep and not (name == "byte-angry" and p["emote"] == "anger"):
+        # a symbol by its head while it says something (the angry drawing has its own anger mark)
+        draw_emote(cr, p["emote"], p.get("emote_f", 0.0), *EMOTE_AT, lift, p.get("emote_len", 2.4))
+    if alpha < 1 or shade > 0:
+        if shade > 0:                                 # into the dark doorway: it goes dark like a shadow
+            cr.set_operator(cairo.OPERATOR_ATOP); cr.set_source_rgba(*CAT_SHADE, min(1.0, shade))
+            cr.paint(); cr.set_operator(cairo.OPERATOR_OVER)
+        cr.pop_group_to_source(); cr.paint_with_alpha(max(0.0, alpha))
+    cr.restore()
+    return True
+
+
+def snore_frame(s, anim=True):
+    """Which frame of the sleeping sprite sheet shows Byte `s` seconds after it flopped onto its back.
+    It snores (1 and 2 in turn with each breath, a sleep bubble growing; later 2 and 3, a big
+    bubble) until the bubble pops (4): it starts, blinks sleepily (5, 6), drifts off (7) and snores
+    again (8 and 1). One round takes SNORE_LOOP seconds; with animations off it just sleeps (1)."""
+    if not anim:
+        return 1
+    s %= SNORE_LOOP
+    breath = int(s / 1.8) % 2                         # in, out
+    if s < 75.0:
+        return 1 + breath
+    if s < 96.0:
+        return 2 + breath
+    for end, frame in ((97.5, 4), (100.0, 5), (102.0, 6), (105.0, 7)):
+        if s < end:
+            return frame
+    return 8 if breath == 0 else 1
 
 
 def hop_curve(f):
@@ -1009,6 +1272,8 @@ def draw_cat(cr, size, p):
     flicks one, mouth "o" puts the hands up, mouth "meow" gestures (talking)."""
     import cairo                                      # only called when GTK's cairo bridge is there
 
+    if draw_art(cr, size, p):                         # the owner's drawings (the code below is the
+        return                                        # archived pencil look, for when they're missing)
     def ellipse(x, y, rx, ry):
         cr.save(); cr.translate(x, y); cr.scale(max(rx, 0.01), max(ry, 0.01)); cr.arc(0, 0, 1, 0, 2 * math.pi)
         cr.restore()
@@ -1926,6 +2191,8 @@ class Cat:
         self.rng = rng or random.Random()
         self.pose = cat_pose()
         self.anims = []            # (start, length, kind)
+        self.look_side, self.look_since = 0, 0.0   # the drawing's eyes: 0 ahead, 1 right, -1 left (steady)
+        self.emote = "dots"        # the little balloon over its head while it says something (EMOTES)
         self.timers = []
         self.until = 0.0           # the bubble stays up until then
         self.next_talk = time.monotonic() + 45
@@ -2402,6 +2669,8 @@ class Cat:
         self._set_text(text, typed)
         self.area.set_tooltip_text(f"{text}\n\n{self.tip_base}" if hasattr(self, "tip_base") else text)
         self.until = time.monotonic() + hold
+        self.emote = emote_for(text)                  # a little balloon over its head as it starts
+        self.play("emote", 2.4)
         self._pop()
 
     def _set_text(self, text, typed):
@@ -2508,11 +2777,18 @@ class Cat:
         h = self.now().hour
         return h >= 23 or h < 6
 
+    def _rest_kind(self):
+        """How it rests asleep, picked each time: on its back, snoring ("sprite"), or curled up on
+        its tummy ("belly"), from the owner's drawings; without them, melted flat or on its side."""
+        if all(sleep_frame(n) for n in range(1, 9)) and art("byte-15") and art("byte-16"):
+            return self.rng.choice(["sprite", "belly"])
+        return self.rng.choice(["melt", "lie"])
+
     def nap(self, minutes=20):
         self.close_question()
         self.nap_until, self.awake_until = time.monotonic() + minutes * 60, 0.0   # (after its walk, if any)
         if not self.was_asleep:
-            self.rest, self.slept_at, self.was_asleep = self.rng.choice(["melt", "lie"]), time.monotonic(), True
+            self.rest, self.slept_at, self.was_asleep = self._rest_kind(), time.monotonic(), True
         self.say(self.rng.choice(["A little nap, then. Wake me any time.", "Zzz… Just resting my eyes.",
                                   "Nap time. Right-click me to wake me up."]), 5)
         self.area.queue_draw()
@@ -2538,6 +2814,19 @@ class Cat:
         if self.visible and not any(t[0] == "frame" for t in self.timers):
             self.last_frame = time.monotonic()
             self.timers.append(("frame", GLib.timeout_add(33, self._frame)))
+
+    def _ensure_snore(self):
+        """A slow redraw while it sleeps on its back, so it snores (stops when it wakes or hides)."""
+        if self.visible and not any(t[0] == "snore" for t in self.timers):
+            self.timers.append(("snore", GLib.timeout_add(250, self._snore)))
+
+    def _snore(self):
+        anim = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+        if self.visible and anim and self.rest in ("sprite", "belly") and self.asleep():
+            self.area.queue_draw()
+            return True
+        self.timers = [t for t in self.timers if t[0] != "snore"]
+        return False
 
     def _frame(self):
         now = time.monotonic()
@@ -2575,13 +2864,29 @@ class Cat:
         if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
             self.gaze = self.gaze_target()             # no frames to turn them: look there at once
         p["look"], p["look_y"] = self.gaze             # toward the pointer (walking looks ahead instead)
+        now_s, look = time.monotonic(), self.gaze[0]  # the drawings' eyes turn only now and then: out past
+        want = (1 if look > 0.55 else -1 if look < -0.55 else 0) if not self.look_side \
+            else (0 if abs(look) < 0.25 else self.look_side if look * self.look_side > 0 else -self.look_side)
+        if want != self.look_side and now_s - self.look_since > 0.9:   # 0.55 to turn, back under 0.25 to
+            self.look_side, self.look_since = want, now_s                # look ahead, and never twice a second
+        p["look_side"] = self.look_side
+        p["talking"] = bool(self.typing)
         p["t"] = time.monotonic()
-        p["sleep"] = self.asleep() and not self.anims and not self.target
+        p["sleep"] = self.asleep() and not self.target and (
+            not self.anims if self.rest not in ("sprite", "belly")   # (from the drawings it stays down while
+            else not any(a[2] == "stretch" for a in self.anims))     # it talks or blinks; only waking gets it up)
         if p["sleep"]:                                # resting: it settles down over a moment
             anim = Gtk.Settings.get_default().get_property("gtk-enable-animations")
-            p[self.rest] = min(1.0, (time.monotonic() - self.slept_at) / 0.8) if anim else 1.0
-            if p[self.rest] < 1:
-                self._ensure_frames()
+            if self.rest in ("sprite", "belly"):      # the owner's drawings: on its back, snoring, or
+                s = time.monotonic() - self.slept_at     # on its tummy, breathing (z z z every other breath)
+                p["sprite"] = (f"byte-sleep-{snore_frame(s, anim)}" if self.rest == "sprite"
+                               else "byte-16" if not anim or int(s / 1.8) % 2 == 0 else "byte-15")
+                if anim:
+                    self._ensure_snore()
+            else:
+                p[self.rest] = min(1.0, (time.monotonic() - self.slept_at) / 0.8) if anim else 1.0
+                if p[self.rest] < 1:
+                    self._ensure_frames()
         p["step"] = self.phase if self.target and self.speed == CAT_SPEED else None   # walking, not falling
         if self.gone:
             p["alpha"] = 0.0
@@ -2655,6 +2960,17 @@ class Cat:
                 p["scratch"] = 1.0 if 0.08 < f < 0.92 else 0.0; p["blink_l"] = 1.0; p["blush"] = 0.6
             elif kind == "snuggle":                    # something it likes: leaning in, hugging itself
                 p["snuggle"] = bump; p["eyes"] = "happy"; p["blush"] = 0.8
+            elif kind == "sky":                        # looking up at the sky a while
+                p["sky"] = max(0.01, bump)
+            elif kind == "kick":                       # kicking a pebble
+                p["kick"] = max(0.01, f)
+            elif kind == "nervous":                    # nervous: glancing about, a sweat drop
+                p["nervous"] = max(0.01, f); p["emote"], p["emote_f"], p["emote_len"] = "sweat", f, length
+            elif kind == "emote":                      # its balloon, while it says something
+                if not p.get("emote"):
+                    p["emote"], p["emote_f"] = self.emote, f
+        if any(a[2] == "look" for a in self.anims):    # a look reaction turns the drawing's eyes too
+            p["look_side"] = 0 if abs(p["look"]) <= 0.35 else (1 if p["look"] > 0 else -1)
         return p
 
     def _idle(self):
@@ -2667,7 +2983,7 @@ class Cat:
             return True
         asleep = self.asleep()
         if asleep and not self.was_asleep:            # falling asleep: it rests one of two ways
-            self.rest, self.slept_at = self.rng.choice(["melt", "lie"]), now
+            self.rest, self.slept_at = self._rest_kind(), now
         elif self.was_asleep and not asleep and not self.gone:
             self.play("stretch", 1.8)                 # waking up: a big stretch
         self.was_asleep = asleep
@@ -2701,6 +3017,12 @@ class Cat:
                 self.play("stretch", 1.8)
             elif r < 0.266:
                 self.play("scratch", 1.6)
+            elif r < 0.276:
+                self.play("sky", 3.0)                 # looks up at the sky a while
+            elif r < 0.284:
+                self.play("kick", 1.6)                # kicks a pebble
+            elif r < 0.29:
+                self.play("nervous", 2.0)             # gets a bit nervous
             talking = self.bubble.get_visible()      # until it has faded out completely
             if talking:                               # it waits until it's done talking: walking text
                 pass                                  # is hard to read
@@ -3422,7 +3744,7 @@ class Window(Adw.ApplicationWindow):
         """Poking Byte: it wobbles and giggles, then asks what it can do (a tip, a joke, your badges).
         A few pokes in a row and it has a giggle fit; keep going and it frowns. Ten pokes in all earn a secret badge."""
         now = time.monotonic()
-        if self.cat.nap_until > now:                   # a poke ends a nap
+        if self.cat.asleep():                          # a poke wakes it, from a nap or at night
             self.cat.wake()
             return
         self._pokes = [t for t in getattr(self, "_pokes", []) if now - t < 6] + [now]

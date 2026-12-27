@@ -1,8 +1,8 @@
 # Byte and badges
 
-Byte is a soft marshmallow buddy, drawn from the owner's own pencil sketch: a round dome of a head,
-sloping shoulders with little mitten arms, a soft pear-shaped body, two short legs under a round
-scoop, big oval eyes and no mouth. It lives in the launcher's window. You never have to play with it or look after it: it's just there,
+Byte is a little buddy drawn by the owner: a big round head, big dark eyes and no mouth, a small
+soft body with short arms and legs, in a bold black line and flat white. Every pose is one of the
+owner's drawings (it was a soft marshmallow drawn in code from a pencil sketch until December 2026). It lives in the launcher's window. You never have to play with it or look after it: it's just there,
 and it does little things. (Until November 2026 Byte was a ginger cat.)
 
 ![Byte walks along the bottom of the window and climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "Back in a bit.", walks to the right, and goes out by a little door that pops up and sinks away; then a door pops up on the left and it walks back in](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/gifs/cat.gif)
@@ -52,9 +52,11 @@ A few things come with it, because the desktop still sees one bigger window:
 ## What it does
 - **Moves on its own:** it blinks every few seconds, and now and then winks, swings its arms, gives a
   little wave or looks around, and once in a while it has a big **stretch** or **scratches its head**.
-  From 11 at night to 6 in the morning (and when you ask it to nap) it **rests** (*z z z*) between
-  reactions: it either melts flat like a warm marshmallow or lies down on its side, and when it wakes
-  up it stretches.
+  From 11 at night to 6 in the morning (and when you ask it to nap) it **flops onto its back** and
+  snores (*z z z*) between reactions: its belly rises and falls with each breath and a sleep bubble
+  grows until, every couple of minutes, it pops. Byte starts awake, blinks sleepily, flops an arm out
+  and drifts off again. It's silent, and with animations off it just sleeps. When it wakes up it
+  stretches.
 - **Says something:** when the window opens it says good morning (or afternoon, or evening) with
   today's date. After that, every 45 seconds or so, the next of these:
   - a **word of the day**: a computing word explained plainly, like *daemon* or *pipe*;
@@ -66,7 +68,7 @@ A few things come with it, because the desktop still sees one bigger window:
   gestures. Poke it three times in a row and it has a giggle fit, with heart eyes. **×** closes the question.
 - **Right-click it** (or press and hold on a touch screen) for its menu: **Tell me a tip**,
   **Tell me a joke**, **Badges…**, **Take a nap** (it sleeps for 20 minutes, or until you poke it;
-  at night the same item says **Wake up** and keeps it up for half an hour), **Stay here** (it stops
+  at night the same item says **Wake up**, and a poke does the same: it stays up for half an hour), **Stay here** (it stops
   wandering off on its own and visiting rows, until you untick it; it still makes room when the
   pointer rests on it) and **Hide Byte** (**☰ → Byte** brings it back).
 - **Pick it up and move it:** drag Byte with the mouse ("Wheee!", and a curious "ooo?"; it dangles with wide eyes, arms up and legs kicking). Let
