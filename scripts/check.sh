@@ -905,6 +905,10 @@ def act(app):
             == ["idea", "?", "anger", "!", "dots"]
         assert tl.art_for(tl.cat_pose(mouth="meow", talking=True))[0] == "byte-1", "it waves at every word it types"
         assert tl.art_for(tl.cat_pose(eyes="angry"))[0] == "byte-angry", "angry: not the angry drawing"
+        assert tl.art_for(tl.cat_pose(paw=1.0, eyes="happy"))[0] == "byte-4", "a wave shows ta-da"
+        assert tl.art_for(tl.cat_pose(snuggle=1.0, eyes="happy"))[0] == "byte-13", "a snuggle shows ta-da"
+        assert tl.art_for(tl.cat_pose(held=True, sprite="byte-sleep-1"))[0] == "byte-10", "carried asleep: still lying"
+        assert tl.draw_art(cairo.Context(surf), 64, tl.cat_pose(melt=1.0)) is False, "melted: no fallback to the old look"
         # asleep on its back: all 8 frames of the owner's sprite sheet are there, and the snore loop
         # goes 1, 2 (breathing), 2, 3 (a big bubble), 4 (pop), 5, 6, 7, then 8 and 1; animations off: 1
         assert all(tl.sleep_frame(n) for n in range(1, 9)), "a sleeping frame is missing"

@@ -995,6 +995,8 @@ def art_for(p):
     """Which of the owner's drawings shows pose `p`, and whether to mirror it: (name, mirrored).
     The walk faces right, the stoop faces left; looking aside turns the look-right frame."""
     facing = p.get("facing", 1)
+    if p.get("held"):
+        return "byte-10", facing < 0                  # carried: arms out, wide eyes (asleep too)
     if p.get("sprite"):
         return p["sprite"], facing < 0
     eyes, step = p["eyes"], p.get("step")
@@ -1004,16 +1006,18 @@ def art_for(p):
         return "byte-3", facing < 0
     if p.get("nervous"):                              # nervous: quick glances one way and the other
         return "byte-2", int(p["nervous"] * 5) % 2 == 1
-    if p.get("held"):
-        return "byte-10", facing < 0                  # carried: arms out, wide eyes
     if step is not None:                              # walking: four steps
         return f"byte-{5 + int((step % (2 * math.pi)) / (math.pi / 2)) % 4}", facing < 0
     if p["hop"] > 0.05 or eyes == "star" or p.get("sparkle"):
         return "byte-9", facing < 0                   # a happy jump
-    if p.get("tada") or p.get("reach", 0) > 0.3 or eyes in ("happy", "love") or p["blush"] is True:
+    if p.get("tada"):
         return "byte-tada", facing < 0                # ta-da, both arms up
     if p["paw"] > 0 or (p["mouth"] == "meow" and not p.get("talking")):
         return "byte-4", facing < 0                   # waving, or a hand up (not for every word it types)
+    if p.get("snuggle", 0) > 0.3:
+        return "byte-13", facing < 0                  # sitting, cozy
+    if p.get("reach", 0) > 0.3 or eyes in ("happy", "love") or p["blush"] is True:
+        return "byte-tada", facing < 0                # happy: arms up
     if eyes == "scared" or p["mouth"] == "o":
         return "byte-10", facing < 0
     if eyes == "angry":
@@ -1022,8 +1026,6 @@ def art_for(p):
         return "byte-12", facing > 0                  # stooped, puzzled (drawn facing left)
     if eyes == "sleepy":
         return "byte-14", facing < 0                  # sitting, drowsy
-    if p.get("snuggle", 0) > 0.3:
-        return "byte-13", facing < 0                  # sitting, cozy
     if eyes == "wide":
         return "byte-3", facing < 0
     side = p.get("look_side")
@@ -1146,6 +1148,8 @@ def draw_art(cr, size, p):
     """Draw Byte from the owner's drawings (`art_for`) in its size × size square (130 units, the floor
     at 125), with the code's own soft floor shadow, hop, wobble, squash, door fade and sparkles.
     Returns False if a drawing is missing."""
+    if (p.get("melt", 0) > 0 or p.get("lie", 0) > 0) and not p.get("held"):
+        return False                                  # resting without the sleep drawings: the old look
     name, flip = art_for(p)
     surface = art(name)
     if not surface:
@@ -2776,7 +2780,7 @@ class Cat:
     def _rest_kind(self):
         """How it rests asleep, picked each time: on its back, snoring ("sprite"), or curled up on
         its tummy ("belly"), from the owner's drawings; without them, melted flat or on its side."""
-        if sleep_frame(1) and art("byte-15"):
+        if all(sleep_frame(n) for n in range(1, 9)) and art("byte-15") and art("byte-16"):
             return self.rng.choice(["sprite", "belly"])
         return self.rng.choice(["melt", "lie"])
 
@@ -2817,7 +2821,8 @@ class Cat:
             self.timers.append(("snore", GLib.timeout_add(250, self._snore)))
 
     def _snore(self):
-        if self.visible and self.rest in ("sprite", "belly") and self.asleep():
+        anim = Gtk.Settings.get_default().get_property("gtk-enable-animations")
+        if self.visible and anim and self.rest in ("sprite", "belly") and self.asleep():
             self.area.queue_draw()
             return True
         self.timers = [t for t in self.timers if t[0] != "snore"]
@@ -2964,6 +2969,8 @@ class Cat:
             elif kind == "emote":                      # its balloon, while it says something
                 if not p.get("emote"):
                     p["emote"], p["emote_f"] = self.emote, f
+        if any(a[2] == "look" for a in self.anims):    # a look reaction turns the drawing's eyes too
+            p["look_side"] = 0 if abs(p["look"]) <= 0.35 else (1 if p["look"] > 0 else -1)
         return p
 
     def _idle(self):
