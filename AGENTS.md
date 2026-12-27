@@ -67,8 +67,11 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   only while it shows buttons, and then Byte stays put and quiet), it lets drags through, and a reaction brings it back from outside so nothing is missed.
   It leaves and comes back by its little door (`_door_begin`, `draw_door`, `door_area` under Byte;
   `gone` while it's out, so it takes no clicks); with animations off, no door. Asleep it rests
-  (`rest`: "melt" or "lie", picked each time) and stretches on waking; pose keys `reach`, `scratch`,
-  `snuggle`, `lie`, `melt`, `alpha`, `shrink`. New looks go to the owner as a sprite sheet first.
+  (`rest`, picked each time: "sprite", on its back and snoring, frame from `snore_frame`; or "belly",
+  curled on its tummy, breathing; both from the owner's drawings, redrawn by a slow `snore` timer;
+  silent; "melt" or "lie" only if the drawings are missing) and stretches on waking; a poke wakes
+  it, at night too; pose keys `reach`, `scratch`, `snuggle`, `lie`, `melt`, `sprite`, `alpha`, `shrink`. New looks go
+  to the owner as a sprite sheet first.
   Right-click (or a touch long press) opens its menu (`_byte_menu`: tip, joke, badges, nap/wake up,
   Stay here = `cat_stay`, which stops its own wandering and row visits, Hide Byte); it stays put while that's open.
 - **Byte outside the window** (`_apply_outside`, `_update_input_region`, `Cat.inset`, spot "beside"):
@@ -86,7 +89,20 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   `look_y` in screen directions); walking, being carried and the `look` move win, and the frame timer
   stops once the eyes settle.
 - **Byte** (`Cat`, `draw_cat`, `CAT_*`, `BADGES`; the code still says "cat", and the settings key is
-  `cat`, so nothing needs migrating): a soft marshmallow buddy polished from the owner's "ta-da!" sketch
+  `cat`, so nothing needs migrating) **is drawn from the owner's own pictures**: two sprite sheets cut
+  into PNGs, `assets/byte/byte-1..16.png` (awake: stand, look aside, a tilt, wave; four walking steps;
+  a jump, arms out, ta-da, a stoop; sitting, sitting drowsy, two lying asleep on its tummy) and
+  `assets/byte-sleep/byte-sleep-1..8.png` (asleep on its back, snoring). `art_for` picks the drawing
+  for a pose (and mirrors it), `draw_art` draws it with the code's floor shadow, hop, wobble, door fade
+  and sparkles; every pose must resolve to a drawing (`check.sh` checks). Calm, not jittery: its eyes
+  turn to the pointer only past a threshold and at most about once a second (`look_side`), and it
+  doesn't change drawing for each word it types (`talking`). Now and then it looks at the sky
+  (`sky`), kicks a pebble (`kick`) or gets a bit nervous (`nervous`, glancing about with a sweat drop).
+  While it says something, a symbol pops up by its head (`emote_for`, `draw_emote`, `EMOTES`: ! ? a
+  heart, a note, a sweat drop, dots, a light bulb for tips, an anger mark; no balloon, a thin white
+  edge); ta-da and angry are the owner's own drawings `byte-tada.png` and `byte-angry.png` (arms out and up; angry has small white eyes cut flat by frowning brows and its anger mark drawn in, so the anger symbol isn't drawn again) (no mouth, no rosy cheeks: the owner's call); the symbols sit up and to the right of its head, clear of it (`EMOTE_AT`, the owner's call), and each springs in and moves its own way while it shows (a hop for !, a tilt for ?, a beat for the heart and anger mark, a drip, dots one by one, a bulb lighting up, a floating note; the feel of old game emotes, never their art). Change or add drawings only
+  from the owner's sheets. Archived (drawn by `draw_cat` only if a PNG is missing): the earlier vector
+  look, a soft marshmallow buddy polished from the owner's "ta-da!" sketch
   and traced from the owner's standing sketch (a soft hand-drawn dome of a head, a little wider than
   tall, pinching softly into sloping shoulders that end in little mitten arms; a soft pear of a torso,
   still the longest part; a round scoop cut out of the bottom making two short legs with soft points

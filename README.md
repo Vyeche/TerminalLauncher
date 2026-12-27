@@ -109,8 +109,8 @@ Small things that make it nicer to use and teach it as you go, all quiet and eas
 tips back. Sounds also stay off when your desktop's own event sounds are off.
 
 ### Byte, the launcher's buddy
-Byte is a soft marshmallow buddy (a round dome of a head, little mitten arms, a soft pear-shaped
-body, big eyes and no mouth), drawn from the owner's own pencil sketch, who lives in the window. You never
+Byte is a little buddy (a big round head, big dark eyes, no mouth, a small soft body, drawn in a bold
+black line), drawn by the owner, who lives in the window. You never
 have to look after it; it just keeps you company:
 - It **walks around**: along the bottom of the window, up into the empty space beside the list, over
   to the row you just starred or opened, and it **peeks in** from the window's edges. Now and then it
@@ -129,7 +129,8 @@ have to look after it; it just keeps you company:
   you keep poking it. It also waves, gestures while it talks, kicks its legs when you carry it, and
   squashes and stretches when it hops. It **blinks, winks** and looks around, has a big **stretch**
   or **scratches its head** now and then, its **eyes follow your mouse**, and late at night it
-  **rests** (melted flat or lying on its side) and stretches when it wakes up.
+  sleeps, flopped on its back or curled up on its tummy: on its back it snores, and a sleep bubble
+  grows until it pops, it blinks awake for a moment and drifts off again. It stretches when it wakes up.
 - What it says shows in a **speech bubble** next to it that pops up, types itself out and fades
   after a few seconds. On the floor, the bubble sits beside it, so it never covers your list.
 - It **says something** now and then: good morning with today's date, a **word of the day** (a

@@ -887,8 +887,29 @@ def act(app):
                    {"paw": 1}, {"mouth": "o", "ear": 1}, {"tail": -1, "look": 1}, {"sleep": True},
                    {"held": True, "tail": 0.7}, {"eyes": "star", "hop": 1}, {"mouth": "meow", "t": 1.0},
                    {"eyes": "scared", "mouth": "o"}, {"eyes": "angry"}, {"tada": True, "sparkle": True, "blush": True},
-                   {"facing": -1, "step": 2.0}):
+                   {"facing": -1, "step": 2.0}, {"sleep": True, "sprite": "byte-sleep-4"}, {"sprite": "byte-16", "facing": -1},
+                   {"eyes": "sleepy"}, {"snuggle": 1}, {"reach": 1}, {"scratch": 1}, {"eyes": "wide"},
+                   {"look": -1}, {"shade": 0.6, "alpha": 0.5, "shrink": 0.1}):
             tl.draw_cat(cairo.Context(surf), 64, tl.cat_pose(**kw))
+            name, _flip = tl.art_for(tl.cat_pose(**kw))     # every pose is one of the owner's drawings
+            assert tl.art(name), ("no drawing for", kw, name)
+        assert all(tl.art(f"byte-{n}") for n in range(1, 17)), "an awake drawing is missing"
+        assert tl.art("byte-tada") and tl.art("byte-angry"), "the ta-da or angry drawing is missing"
+        assert [tl.art_for(tl.cat_pose(step=s))[0] for s in (0.1, 1.7, 3.3, 4.9)] == ["byte-5", "byte-6", "byte-7", "byte-8"]
+        assert tl.art_for(tl.cat_pose(look=-1)) == ("byte-2", True) and tl.art_for(tl.cat_pose()) == ("byte-1", False)
+        for kw in ({"sky": 1}, {"kick": 0.2}, {"kick": 0.8}, {"nervous": 0.3, "emote": "sweat", "emote_f": 0.4}):
+            tl.draw_cat(cairo.Context(surf), 64, tl.cat_pose(**kw))
+        for e in tl.EMOTES:                              # its little balloons all draw
+            tl.draw_cat(cairo.Context(surf), 64, tl.cat_pose(emote=e, emote_f=0.5))
+        assert [tl.emote_for(t) for t in ("Did you know? ls -a", "What can I do for you?", "Hmph!", "Back!", "Hello.")] \
+            == ["idea", "?", "anger", "!", "dots"]
+        assert tl.art_for(tl.cat_pose(mouth="meow", talking=True))[0] == "byte-1", "it waves at every word it types"
+        assert tl.art_for(tl.cat_pose(eyes="angry"))[0] == "byte-angry", "angry: not the angry drawing"
+        # asleep on its back: all 8 frames of the owner's sprite sheet are there, and the snore loop
+        # goes 1, 2 (breathing), 2, 3 (a big bubble), 4 (pop), 5, 6, 7, then 8 and 1; animations off: 1
+        assert all(tl.sleep_frame(n) for n in range(1, 9)), "a sleeping frame is missing"
+        assert [tl.snore_frame(s) for s in (0, 2, 80, 82, 97, 99, 101, 103, 106, 110)] == [1, 2, 2, 3, 4, 5, 6, 7, 8, 1]
+        assert tl.snore_frame(97, anim=False) == 1 and tl.snore_frame(tl.SNORE_LOOP) == 1
         w.lookup_action("sounds").change_state(GLib.Variant("b", True))   # turned off further up
         w._pet()                                         # a poke: wobble, giggle, and "What can I do?"
         assert w.cat.asking and "What can I do for you?" in w.cat.text, w.cat.text
@@ -924,6 +945,8 @@ def act(app):
         w.cat.now = lambda: DT(2026, 11, 25, 23, 30)      # at night it sleeps; Wake up keeps it up a while
         assert w.cat.asleep(); w.activate_action("win.byte-wake", None); assert not w.cat.asleep()
         w.cat.nap(); w.cat.wake(); assert not w.cat.asleep(), "woken from a nap at night, it fell asleep again"
+        w.cat.awake_until = 0.0; assert w.cat.asleep(), "not asleep at night"
+        w._pet(); assert not w.cat.asleep() and not w.cat.asking, "a poke at night didn't wake it"
         w.cat.now, w.cat.awake_until = (lambda: DT(2026, 11, 25, 12, 0)), 0.0
         w.activate_action("win.byte-stay", None)
         assert w.cat.stay and tl.load_settings()["cat_stay"] is True
@@ -972,10 +995,18 @@ def act(app):
         assert d and d["way"] == "in" and w.cat.spot == "arriving" and not w.cat.target and not w.cat.path, \
             ("it set off for the row in the middle of its door", w.cat.spot, w.cat.target)   # walks no further
         w.cat._door_step(d["t"] + 9); assert w.cat.spot == "floor" and w.cat.x == d["bx"]
-        # resting and waking: it melts or lies down when asleep, and stretches when it wakes up
-        w.cat.nap(); assert w.cat.rest in ("melt", "lie") and w.cat.was_asleep
+        # resting and waking: it flops on its back (the owner's sprite sheet) when asleep, snores,
+        # and stretches when it wakes up; without those drawings it melts or lies down
+        w.cat.nap(); assert w.cat.rest in ("sprite", "belly") and w.cat.was_asleep
+        w.cat.anims = []; w.cat.slept_at = time.monotonic() - 5
+        w.cat.rest = "sprite"; assert w.cat._pose_now()["sprite"] == f"byte-sleep-{tl.snore_frame(5)}", "not on its back"
+        w.cat.rest = "belly"; assert w.cat._pose_now()["sprite"] in ("byte-15", "byte-16"), "not on its tummy"
+        assert not gs.get_property("gtk-enable-animations") or any(t[0] == "snore" for t in w.cat.timers), "no snoring"
+        saved = tl._art.copy(); tl._art.clear(); tl._art["byte-sleep-1"] = None
+        w.cat.wake(); w.cat.anims = []; w.cat.nap(); assert w.cat.rest in ("melt", "lie"), w.cat.rest
         w.cat.anims = []; w.cat.slept_at = time.monotonic() - 5
         assert w.cat._pose_now()[w.cat.rest] == 1.0, "not resting"
+        tl._art.clear(); tl._art.update(saved)
         w.cat.wake(); assert any(a[2] == "stretch" for a in w.cat.anims), "no stretch on waking"
         gs.set_property("gtk-enable-animations", anim)
         w.cat.visit(w.rows[0])
