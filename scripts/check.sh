@@ -919,7 +919,7 @@ def act(app):
                 assert px[y * row + x * 4 + 3] > 200, ("the neck shows above the scarf on", name, (x, y))
         def scarf_px(t, sway):                        # the tails sway, but stay still with animations off
             img = cairo.ImageSurface(cairo.FORMAT_ARGB32, 128, 128)
-            tl.draw_cat(cairo.Context(img), 128, tl.cat_pose(t=t, sway=sway)); return bytes(img.get_data())
+            tl.draw_cat(cairo.Context(img), 128, tl.cat_pose(t=t, scarf_sway=sway)); return bytes(img.get_data())
         assert scarf_px(0.5, True) != scarf_px(1.5, True), "the scarf's tails don't sway"
         assert scarf_px(0.5, False) == scarf_px(1.5, False), "the scarf sways with animations off"
         assert [tl.art_for(tl.cat_pose(step=s))[0] for s in (0.1, 1.7, 3.3, 4.9)] == ["byte-5", "byte-6", "byte-7", "byte-8"]
