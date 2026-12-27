@@ -110,7 +110,7 @@ tips back. Sounds also stay off when your desktop's own event sounds are off.
 
 ### Byte, the launcher's buddy
 Byte is a little buddy (a big round head, big dark eyes, no mouth, a small soft body, drawn in a bold
-black line), drawn by the owner, who lives in the window. You never
+black line, and a red scarf), drawn by the owner, who lives in the window. You never
 have to look after it; it just keeps you company:
 - It **walks around**: along the bottom of the window, up into the empty space beside the list, over
   to the row you just starred or opened, and it **peeks in** from the window's edges. Now and then it

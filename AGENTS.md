@@ -101,7 +101,17 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   While it says something, a symbol pops up by its head (`emote_for`, `draw_emote`, `EMOTES`: ! ? a
   heart, a note, a sweat drop, dots, a light bulb for tips, an anger mark; no balloon, a thin white
   edge); ta-da and angry are the owner's own drawings `byte-tada.png` and `byte-angry.png` (arms out and up; angry has small white eyes cut flat by frowning brows and its anger mark drawn in, so the anger symbol isn't drawn again) (no mouth, no rosy cheeks: the owner's call); the symbols sit up and to the right of its head, clear of it (`EMOTE_AT`, the owner's call), and each springs in and moves its own way while it shows (a hop for !, a tilt for ?, a beat for the heart and anger mark, a drip, dots one by one, a bulb lighting up, a floating note; the feel of old game emotes, never their art). Change or add drawings only
-  from the owner's sheets. Archived (drawn by `draw_cat` only if a PNG is missing): the earlier vector
+  from the owner's sheets. Byte wears a red scarf while awake (the owner's idea; `draw_scarf`,
+  `SCARF`: per drawing, the head's middle and radius as measured, the neck's turn, its width, the way
+  Byte faces, the sides with an arm up, and where the head's two bottom lines stop): it wraps the neck
+  with no neck showing (the owner's notes). The band's top edge joins the head's two bottom lines, so
+  it closes the chin and covers the neck between them; its bottom edge sags a little and, at each end,
+  turns up and in round the side of the neck and goes behind the head, filling the little notch where
+  the head meets the shoulder (or lying on the root of a raised arm), never a flat cap. The head, above
+  its chin line, is cut out of the band, so it stays in front. Two tails hang straight down under a
+  knot in the middle (a little to the side Byte faces); where its body leans or sits turned, their tips
+  hang a little that way (`SCARF_HANG`). Asleep, no scarf (the owner's call). Every awake drawing needs a `SCARF` entry
+  (`check.sh` checks). Archived (drawn by `draw_cat` only if a PNG is missing): the earlier vector
   look, a soft marshmallow buddy polished from the owner's "ta-da!" sketch
   and traced from the owner's standing sketch (a soft hand-drawn dome of a head, a little wider than
   tall, pinching softly into sloping shoulders that end in little mitten arms; a soft pear of a torso,
