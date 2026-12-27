@@ -901,14 +901,12 @@ def act(app):
             art = tl.art(name)                        # never shows red past Byte's outline
             aw, ah = art.get_width(), art.get_height()
             only = cairo.ImageSurface(cairo.FORMAT_ARGB32, aw, ah); tl.draw_scarf(cairo.Context(only), name, art)
-            both = cairo.ImageSurface(cairo.FORMAT_ARGB32, aw, ah); bcr = cairo.Context(both)
-            bcr.set_source_surface(art, 0, 0); bcr.paint(); bcr.set_source_surface(only, 0, 0); bcr.paint()
-            px, seen, row = bytes(only.get_data()), bytes(both.get_data()), only.get_stride()
+            px, row = bytes(only.get_data()), only.get_stride()
             red = [(x, y) for y in range(2, ah - 2) for x in range(2, aw - 2)
                    if px[y * row + x * 4 + 3] > 200 and px[y * row + x * 4 + 2] > 150 and px[y * row + x * 4 + 1] < 90]
             assert len(red) > 400, ("no scarf on", name)
-            bare = [(x, y) for x, y in red if any(seen[(y + j) * row + (x + i) * 4 + 3] < 40
-                                                  for i, j in ((2, 0), (-2, 0), (0, 2), (0, -2)))]
+            orig = bytes(art.get_data())              # red only over Byte's own drawing, never past it
+            bare = [(x, y) for x, y in red if orig[y * row + x * 4 + 3] < 128]
             assert not bare, ("the scarf sticks out past the outline on", name, bare[:3])
             hx, hy, hr = tl.SCARF[name][:3]             # and the head stays in front of it
             assert not [1 for x, y in red if tl.math.hypot(x - hx, y - hy) < hr - 9], ("scarf over the head on", name)
@@ -919,6 +917,11 @@ def act(app):
                 x = int(hx + hr / 50 * (u * tl.math.cos(turn) - v * tl.math.sin(turn)))
                 y = int(hy + hr / 50 * (u * tl.math.sin(turn) + v * tl.math.cos(turn)))
                 assert px[y * row + x * 4 + 3] > 200, ("the neck shows above the scarf on", name, (x, y))
+        def scarf_px(t, sway):                        # the tails sway, but stay still with animations off
+            img = cairo.ImageSurface(cairo.FORMAT_ARGB32, 128, 128)
+            tl.draw_cat(cairo.Context(img), 128, tl.cat_pose(t=t, sway=sway)); return bytes(img.get_data())
+        assert scarf_px(0.5, True) != scarf_px(1.5, True), "the scarf's tails don't sway"
+        assert scarf_px(0.5, False) == scarf_px(1.5, False), "the scarf sways with animations off"
         assert [tl.art_for(tl.cat_pose(step=s))[0] for s in (0.1, 1.7, 3.3, 4.9)] == ["byte-5", "byte-6", "byte-7", "byte-8"]
         assert tl.art_for(tl.cat_pose(look=-1)) == ("byte-2", True) and tl.art_for(tl.cat_pose()) == ("byte-1", False)
         for kw in ({"sky": 1}, {"kick": 0.2}, {"kick": 0.8}, {"nervous": 0.3, "emote": "sweat", "emote_f": 0.4}):

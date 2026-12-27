@@ -1269,7 +1269,7 @@ def draw_art(cr, size, p):
     cr.scale(-k if flip else k, k)
     cr.translate(-ax, -ay)
     cr.set_source_surface(surface, 0, 0); cr.paint()
-    draw_scarf(cr, name, surface, p.get("t", 0.0))
+    draw_scarf(cr, name, surface, p.get("t", 0.0) if p.get("sway", True) else 0.0)   # still if animations are off
     cr.restore()
     if p.get("kick"):                                 # the pebble it kicked, rolling off and fading
         f = p["kick"]
@@ -2962,6 +2962,7 @@ class Cat:
         p["look_side"] = self.look_side
         p["talking"] = bool(self.typing)
         p["t"] = time.monotonic()
+        p["sway"] = Gtk.Settings.get_default().get_property("gtk-enable-animations")   # the scarf's tails
         p["sleep"] = self.asleep() and not self.target and (
             not self.anims if self.rest not in ("sprite", "belly")   # (from the drawings it stays down while
             else not any(a[2] == "stretch" for a in self.anims))     # it talks or blinks; only waking gets it up)
