@@ -39,5 +39,9 @@ tool, comes back as a result with `isError: true`; an unknown method is error `-
 that isn't JSON, or is longer than 4 MB, is `-32700`. It stops when stdin ends. A run of the
 launcher that takes longer than 60 seconds comes back as a tool error; the run itself isn't stopped.
 
+A good answer from `open_entry` means the terminal was started, not that its window was seen. In kitty,
+wait about 10 seconds before opening the same entry again: a second call while the first tab is still
+starting can open the session twice.
+
 `scripts/check.sh` builds it and runs a short session against a throwaway list (dry runs only)
 whenever `blood` is installed.

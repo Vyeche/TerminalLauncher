@@ -11,8 +11,8 @@ launcher (see [Installing](Installing#updating)).
   agent list your entries and open one by name. It's written in Blood, a new language that's still
   pre-alpha, so treat it as a preview; the launcher itself doesn't need it (see its README).
 - **Byte can dress up:** **☰ → Byte's outfit** has two new outfits drawn by the owner, a red bear
-  hood and scarf, and a red bear hood and bow, beside its plain red scarf. Byte keeps the outfit on
-  in every pose, asleep too, and asks "How do I look?" when you pick one.
+  hood and scarf, and a red bear hood and bow, beside its plain red scarf. The bear outfits stay on
+  in every pose, asleep too. If Byte is awake and in view when you pick one, it asks "How do I look?"
 - **Byte wears a red scarf:** wrapped round its neck, with a knot in front and two little tails. It
   takes it off to sleep.
 - **Byte has a new look, drawn by the owner:** a round head, big dark eyes, a bold black line and

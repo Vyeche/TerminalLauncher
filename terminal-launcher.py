@@ -60,9 +60,16 @@ DEFAULTS = []   # a new install starts with an empty list
 
 
 # ---------- storage ----------
+READ_ONLY = False    # --list and dry runs from the command line: read the files, never write any
+
+
 def _migrate_old_config():
     """First run after the rename: copy the Claude Launcher list and settings over (old ones are kept)."""
+    global CONFIG, SETTINGS
     if CONFIG.exists() or not OLD_CONFIG.exists():
+        return
+    if READ_ONLY:                                   # only looking: read the old files where they are
+        CONFIG, SETTINGS = OLD_CONFIG, OLD_CONFIG.with_name("settings.json")
         return
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     for name in ("sessions.json", "settings.json"):
@@ -79,6 +86,9 @@ def _keep_broken(path, why):
     """A file that isn't valid JSON (a hand edit with a stray comma) is copied to NAME.broken before
     anything is saved over it, so nothing in it is lost."""
     print(f"terminal-launcher: can't read {path}: {why}", file=sys.stderr)
+    if READ_ONLY:
+        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read"
+        return
     try:
         shutil.copy2(path, path.with_name(path.name + ".broken"))
         LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read, so a copy was kept as {path.name}.broken"
@@ -104,7 +114,7 @@ def load_sessions():
 
 
 def save_sessions(sessions):
-    if CONFIG.name in NO_SAVE:   # unreadable and not copied (see _keep_broken): leave it alone
+    if READ_ONLY or CONFIG.name in NO_SAVE:   # only looking, or unreadable and not copied (_keep_broken)
         return
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix(".tmp")
@@ -982,7 +992,7 @@ _outfit = ["plain"]
 
 def set_outfit(name):
     """Dress Byte in one of `OUTFITS` (anything else means plain)."""
-    _outfit[0] = name if name in OUTFITS else "plain"
+    _outfit[0] = name if isinstance(name, str) and name in OUTFITS else "plain"
 
 
 def outfit():
@@ -4499,7 +4509,8 @@ def entry_name(s):
     """The name an entry goes by for --list and --open: its name, or (as in the window) the last part
     of its folder. Always one line of text, whatever a hand-edited list holds (a number, a tab or a
     line break in a name): runs of spaces count as one space."""
-    return " ".join(str(s.get("name") or "").split()) or Path(str(s["folder"])).name
+    folder = str(s["folder"])
+    return " ".join(str(s.get("name") or "").split()) or " ".join(Path(folder).name.split()) or folder
 
 
 def list_entries(sessions=None):
@@ -4576,6 +4587,8 @@ if __name__ == "__main__":
         print(f"--json goes with --list\n\n{USAGE}", file=sys.stderr)
         sys.exit(2)
     DRY_RUN = "--dry-run" in args
+    READ_ONLY = "--list" in args or (DRY_RUN and (open_name is not None or bool(
+        {"--autostart", "--all", "--all-windows"} & set(args))))
     if "--sounds" in args:   # hear the launcher's sounds, one after another
         for name in list(SOUNDS) + list(SOUND_MAKERS):
             print(f"{name}: {sound_file(name)}")

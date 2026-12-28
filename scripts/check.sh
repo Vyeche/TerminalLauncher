@@ -127,6 +127,27 @@ for a in "--list" "--list --json"; do
   out="$(XDG_CONFIG_HOME="$BRK" python3 "$APP" $a 2> "$T/brk.err")"; rc=$?
   [ $rc = 1 ] && [ -z "$out" ] && grep -q "can't read" "$T/brk.err" && ok "$a: a list that can't be read says so (exit 1), not an empty list" || bad "$a, broken list (rc=$rc): $out"
 done
+# --list and dry runs only look: no file is made, changed or backed up (fresh, broken or pre-rename setups)
+looks() { XDG_CONFIG_HOME="$LK" python3 "$APP" "$@" 2>&1; }
+snap() { (cd "$LK" && find . -printf '%p %T@ %s\n' | sort); }
+for setup in fresh broken old; do
+  LK="$T/look-$setup"; mkdir -p "$LK/autostart"; echo keep > "$LK/autostart/net.vyechi.TerminalLauncher.desktop"
+  case $setup in
+    broken) mkdir "$LK/terminal-launcher"; echo '[{' | tee "$LK/terminal-launcher/sessions.json" > "$LK/terminal-launcher/settings.json" ;;
+    old) mkdir "$LK/claude-launcher"; echo "[{\"name\": \"Old one\", \"folder\": \"$P\", \"kind\": \"omp\"}]" > "$LK/claude-launcher/sessions.json"
+         echo '{"open_mode": "windows"}' > "$LK/claude-launcher/settings.json" ;;
+  esac
+  before="$(snap)"; out="$(looks --list; looks --open "Old one" --dry-run; looks --all-windows --dry-run; looks --autostart --dry-run)"
+  [ "$before" = "$(snap)" ] && ok "--list and dry runs write nothing ($setup setup)" || bad "--list or a dry run wrote files ($setup): $(snap)"
+done
+grep -q "^Old one" <<< "$out" && grep -q "would start.*omp" <<< "$out" && ok "--list and --open read a list from before the rename" || bad "old list: $out"
+# An entry without a name goes by its folder, spelled the same by --list and --open
+NN="$T/noname"; mkdir -p "$NN/terminal-launcher" "$T/two  parts"
+echo "[{\"folder\": \"$T/two  parts\", \"kind\": \"omp\"}, {\"folder\": \"/\", \"kind\": \"terminal\"}]" > "$NN/terminal-launcher/sessions.json"
+echo '{"open_mode": "windows"}' > "$NN/terminal-launcher/settings.json"
+nn() { XDG_CONFIG_HOME="$NN" python3 "$APP" "$@" 2>&1; }
+[ "$(nn --list | cut -f1)" = "$(printf 'two parts\n/')" ] && nn --open "two parts" --dry-run | grep -q "would start" && nn --open / --dry-run | grep -q "would start" \
+  && ok "nameless entries: --open takes what --list shows (odd spaces, the root folder)" || bad "nameless entries: $(nn --list)"
 # tools/tl-mcp, the MCP tool server written in Blood (experimental): built with a throwaway store,
 # then a scripted session against this throwaway list; open_entry only ever with dry_run.
 BLOOD_WANT=$(sed -n 's/.*toolchain: *"\([0-9.]*\)".*/\1/p' "$REPO/tools/tl-mcp/package.blood")
@@ -185,6 +206,11 @@ EOF
       | "$B/tl-mcp" "$APP" 2> /dev/null > "$B/long.jsonl"
     python3 -c 'import json,sys; r=[json.loads(l) for l in open(sys.argv[1])]; assert [x["id"] for x in r] == [None, 2] and r[0]["error"]["code"] == -32700, r' "$B/long.jsonl" \
       && ok "tl-mcp: a line that's too long gets one parse error, and its tail isn't read as a message" || bad "tl-mcp: long line: $(cut -c1-200 "$B/long.jsonl")"
+    # The limit is 4 MiB: a line of exactly that is answered, one byte more is refused, even when its newline comes with it.
+    python3 -c 'import sys; m=lambda i, n: (b"{\"jsonrpc\":\"2.0\",\"id\":%d,\"method\":\"ping\"}" % i).rjust(n) + b"\n"; sys.stdout.buffer.write(m(1, 4194304) + m(2, 4194305) + m(3, 60))' \
+      | "$B/tl-mcp" "$APP" 2> /dev/null > "$B/limit.jsonl"
+    python3 -c 'import json,sys; r=[json.loads(l) for l in open(sys.argv[1])]; assert [x["id"] for x in r] == [1, None, 3], r' "$B/limit.jsonl" \
+      && ok "tl-mcp: a line at the limit is answered, one byte over is refused" || bad "tl-mcp: line limit: $(cut -c1-200 "$B/limit.jsonl")"
     # A list that can't be read comes back as a tool error, never as an empty list.
     out="$(echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_entries"}}' | XDG_CONFIG_HOME="$BRK" "$B/tl-mcp" "$APP" 2> /dev/null)"
     grep -q '"isError":true' <<< "$out" && grep -q "can't read" <<< "$out" \
@@ -1091,6 +1117,8 @@ def act(app):
                 assert tl.draw_art(cairo.Context(surf), 64, tl.cat_pose(**kw)), (dress, kw)
         tl.draw_scarf = real_scarf
         assert not drawn, "the code's scarf was drawn over an outfit"
+        for odd in ([], {}, None, 5):                    # a hand-edited setting never stops the window
+            tl.set_outfit(odd); assert tl.outfit() == "plain", odd
         tl.set_outfit("no-such-outfit"); assert tl.outfit() == "plain" and tl.outfit_name("byte-15") == "byte-15"
         # asleep on its back: all 8 frames of the owner's sprite sheet are there, and the snore loop
         # goes 1, 2 (breathing), 2, 3 (a big bubble), 4 (pop), 5, 6, 7, then 8 and 1; animations off: 1

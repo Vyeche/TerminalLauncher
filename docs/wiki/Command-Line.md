@@ -32,7 +32,7 @@ mode it adds tabs to the launcher's kitty window. `--open` does too. If you give
 - A line on stderr for each problem, such as `Folder not found: ~/code/old-project`. An entry whose
   folder is missing is skipped and the others still open; a kitty problem (*kitty isn't installed
   yet*, *kitty started but isn't answering*) stops the kitty tabs from opening.
-- Exit code **0** when everything opened, **1** when anything went wrong (even if the rest opened).
+- Exit code **0** when everything was started (it can't see whether a window appeared), **1** when anything went wrong (even if the rest opened).
 - `--open` with a name that isn't in the list opens nothing: it says so, lists the saved names, and
   exits with **2**. So does a name two entries share (rename one in the launcher; if they differ
   only in capitals, the exact spelling still opens that one), and `--open` with no name or a blank
@@ -43,6 +43,9 @@ mode it adds tabs to the launcher's kitty window. `--open` does too. If you give
   `Unknown option: --dry-rn` and the list of options, and exits with **2**.
 - Only `--autostart` writes to the log, `~/.cache/terminal-launcher/launcher.log`, and not with
   `--dry-run`. See [Start at login](Start-At-Login#checking-it).
+- `--list`, and `--dry-run` with any switch that opens things, only read your files: they never create,
+  change or back up anything.
+- In kitty, opening the same agent session with `--open` twice within a few seconds can start it twice.
 
 ## Examples
 See what opens at login, without opening anything:

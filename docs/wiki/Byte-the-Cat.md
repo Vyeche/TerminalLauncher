@@ -156,9 +156,9 @@ Opening only counts for real opens, not with `--dry-run`. Badges and their count
 
 ## Outfits
 **☰ → Byte's outfit** dresses Byte in one of three looks, all drawn by the owner: **Plain, with its
-red scarf** (the default), **Red bear hood and scarf**, or **Red bear hood and bow**. It keeps the
-outfit on in every pose, asleep too, and throws its arms up to ask "How do I look?" when you pick
-one. In a bear hood it naps curled up on its tummy, and when it's grumpy it shows an anger mark
+red scarf** (the default), **Red bear hood and scarf**, or **Red bear hood and bow**. The bear
+outfits stay on in every pose, asleep too (the plain scarf comes off to sleep). When you pick one
+while Byte is awake and in view, it throws its arms up and asks "How do I look?" In a bear hood it naps curled up on its tummy, and when it's grumpy it shows an anger mark
 instead of frowning. Your choice is kept in `settings.json`.
 
 ## Turning it off

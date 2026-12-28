@@ -103,7 +103,7 @@ test "finish: output becomes text; a non-zero exit is an error" {
     let both = finish("3", .Some(0), "would start: a\n", "note\n", true)
     assert both.contains(r#""text":"would start: a\nnote""#)
     let quiet = finish("5", .Some(0), "", "\n", true)
-    assert quiet.contains(r#""text":"Done"#) && quiet.ends_with(r#""isError":false}}"#)
+    assert quiet.contains(r#""text":"Terminal Launcher started it"#) && quiet.ends_with(r#""isError":false}}"#)
     let killed = finish("4", .None, "", "", false)
     assert killed.contains("didn't finish") && killed.contains(r#""isError":true"#)
 }

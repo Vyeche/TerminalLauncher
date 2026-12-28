@@ -183,7 +183,7 @@ pub fn finish(id: str, code: Option<u8>, stdout: str, stderr: str, both: bool) -
         }
     }
     if ok && text.is_empty() {
-        text = "Done: Terminal Launcher opened it (or switched to its tab, if it was already open in kitty)."
+        text = "Terminal Launcher started it (or asked kitty to switch to its tab, if it was already open). It can't see whether the window appeared."
     }
     tool_reply(id, text, !ok)
 }
@@ -239,6 +239,8 @@ priv fn serve(app: str) needs { std.sys.Stdio, std.sys.Process } fails { std.sys
             if buf.byte(i) == '\n' {
                 if skipping {
                     skipping = false
+                } else if i - start > MAX_LINE {
+                    answer(app, "\u{fffd}")?
                 } else {
                     let line = buf.to_str_range(start, i) ?? "\u{fffd}"
                     answer(app, line)?
