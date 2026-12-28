@@ -2090,11 +2090,14 @@ def short_path(p):
 
 def matches(entry, query):
     """Whether the search box's `query` finds this entry: every word of it is somewhere in the name, the
-    folder, the type or the command. Capitals don't matter; an empty query finds everything."""
+    folder, the type or the command. Capitals don't matter; an empty query finds everything. The
+    home folder counts as ~, so your user name doesn't match every entry, but a word with a / in it is
+    looked for in the whole path too."""
     kind = str(entry.get("kind") or "claude")
     hay = "\n".join((entry_name(entry), short_path(str(entry["folder"])), dict(KINDS).get(kind, kind),
                      str(entry.get("command") or "") if kind == "command" else "")).casefold()
-    return all(word in hay for word in query.casefold().split())
+    path = os.path.expanduser(str(entry["folder"])).casefold()
+    return all(word in hay or ("/" in word and word in path) for word in query.casefold().split())
 
 
 def row_subtitle(entry):
@@ -4337,13 +4340,12 @@ class Window(Adw.ApplicationWindow):
 
     def _update_open_label(self):
         n, shown = len(self.checked), self._shown()
-        found = 0 if n or not self.query else len(shown)  # searching, nothing ticked: the ones shown
-        _l, some, every = MODES[self.mode]
-        self.open_btn.set_label(some.format(n=n or found) if n or found else every)
-        self.open_btn.set_sensitive(bool(n or shown))
+        _l, some, every = MODES[self.mode]           # searching, nothing ticked: the ones shown (maybe none;
+        self.open_btn.set_label(some.format(n=n or len(shown)) if n or self.query else every)
+        self.open_btn.set_sensitive(bool(self.sessions))   # its ▾ menu still has Open favorites)
         help_ = dict((m[0], m[2]) for m in MODE_ROWS)[self.mode]
         self.mode_row.set_subtitle(help_)
-        target = f"the {n} ticked" if n else f"the {found} your search found" if found else "every terminal in the list"
+        target = f"the {n} ticked" if n else f"the {len(shown)} your search found" if self.query else "every terminal in the list"
         hidden = len(self.checked.difference(shown))
         if hidden:
             target += f" ({hidden} hidden by your search)"
@@ -4460,6 +4462,8 @@ class Window(Adw.ApplicationWindow):
             self._filter()                                # Ctrl+Enter may come within the search's typing delay
             picked = [self.sessions[i] for i in sorted(self.checked) or self._shown()]
         if not picked:
+            if self.query:
+                self._toast("Nothing to open: the search found nothing")
             return
         switched = []
         if self.mode == "kitty":

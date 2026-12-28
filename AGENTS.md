@@ -58,6 +58,7 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
 - **The search box only hides rows** (`matches`, `_filter`, `_shown`): the list, the row numbers and the
   ticks stay as they are, and it's never saved. It never looks at session IDs. While searching, nothing
   acts on rows you can't see unless they're ticked: with nothing ticked, the top button opens the ones shown.
+  The one exception is Open favorites, which always opens every favorite (`_open_many(favorites=True)`).
 - **Sounds, animations and tips stay subtle.** Sounds are made in code (`SOUNDS`, peak `SOUND_PEAK`),
   short and quiet, never with `--dry-run`, and off with ☰ → Sounds or the desktop's event-sounds
   switch. Animations are CSS in `APP_CSS` and skipped when the desktop turns animations off. A tip

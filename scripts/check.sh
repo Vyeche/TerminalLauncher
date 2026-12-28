@@ -1033,8 +1033,14 @@ def act(app):
         find("tail"); assert vis() == ["Logs (old) C++"], vis()          # the command
         find("c++ (old)"); assert vis() == ["Logs (old) C++"], vis()     # nothing in it is special
         find("deadbeef"); assert vis() == [], "a session ID was searched"
-        assert w.stack.get_visible_child_name() == "nomatch" and not w.open_btn.get_sensitive()
+        assert w.stack.get_visible_child_name() == "nomatch"
+        assert "0" in w.open_btn.get_label() and w.open_btn.get_sensitive(), "Open favorites is out of reach"
+        opened.clear(); w._open_many(favorites=True); assert opened == ["Docs"], opened
         assert pressed() == [], f"nothing shown, but it opened {opened}"
+        find(home); assert vis() == everything, vis()                    # a whole path
+        me = {"name": "x", "folder": os.path.join(os.path.expanduser("~"), "Work", "docs"), "kind": "terminal"}
+        assert tl.matches(me, me["folder"].upper()) and tl.matches(me, "~/work"), "a full or short path"
+        assert not tl.matches(me, os.path.basename(os.path.expanduser("~"))), "the home folder's name matched"
         find("   "); assert vis() == everything and w.title.get_subtitle() == "4 terminals", vis()
         find("api"); w._toggle_all(None); assert sorted(w.checked) == [1], w.checked
         find("tail"); assert w.select_btn.get_label() == "Select all"
