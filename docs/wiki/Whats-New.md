@@ -3,6 +3,13 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-12-28
+- **Search your list:** the box above the list filters it by name, folder, type or command as you
+  type. **Ctrl+F** jumps there, **Escape** clears it, and **Enter** opens the only one left (see
+  [Getting started](Getting-Started#searching-the-list)).
+- **Byte's credit is corrected:** Byte is vibe-coded with AI, based on a drawing my girlfriend made. These
+  pages said the owner drew it.
+
 ## 2026-12-27
 - **Open one entry from the command line:** `--open "Docs"` opens the saved entry called Docs, the
   way **Open in** is set, and `--list` prints your entries' names (`--json` for scripts). Handy for
@@ -10,12 +17,12 @@ launcher (see [Installing](Installing#updating)).
 - **Experimental: tools for AI agents.** `tools/tl-mcp` is a small tool server (MCP) that lets an AI
   agent list your entries and open one by name. It's written in Blood, a new language that's still
   pre-alpha, so treat it as a preview; the launcher itself doesn't need it (see its README).
-- **Byte can dress up:** **☰ → Byte's outfit** has two new outfits drawn by the owner, a red bear
+- **Byte can dress up:** **☰ → Byte's outfit** has two new outfits, a red bear
   hood and scarf, and a red bear hood and bow, beside its plain red scarf. The bear outfits stay on
   in every pose, asleep too. If Byte is awake and in view when you pick one, it asks "How do I look?"
 - **Byte wears a red scarf:** wrapped round its neck, with a knot in front and two little tails. It
   takes it off to sleep.
-- **Byte has a new look, drawn by the owner:** a round head, big dark eyes, a bold black line and
+- **Byte has a new look** (vibe-coded with AI, based on a drawing my girlfriend made): a round head, big dark eyes, a bold black line and
   flat white, in every pose: standing, looking around, waving, walking, jumping for joy, ta-da,
   sitting, a drowsy sit late in the evening, and asleep on its back or curled up on its tummy.
 - **Byte is calmer and livelier:** its eyes no longer flicker as you move the mouse, and it doesn't
@@ -25,7 +32,7 @@ launcher (see [Installing](Installing#updating)).
   the heart beats, the bulb lights up. When you poke it too much, Byte throws its arms up and frowns.
 - **Byte sleeps on its back:** at night and when it naps, Byte flops onto its back and snores. Its
   belly rises and falls, and a sleep bubble grows until it pops. Then Byte blinks awake for a moment,
-  flops an arm out and drifts off again. Drawn by the owner. It's silent, and with animations off
+  flops an arm out and drifts off again. It's silent, and with animations off
   it just sleeps (see [Byte the cat and badges](Byte-the-Cat)).
 - **A poke wakes Byte at night too** (for half an hour, like **Wake up**). Before, a poke at night
   only stood it up for a moment.
@@ -70,7 +77,7 @@ launcher (see [Installing](Installing#updating)).
   away again (see [Installing](Installing#removing)).
 
 ## 2026-11-29
-- **Byte is redrawn from the owner's pencil sketch:** a soft dome of a head on sloping shoulders,
+- **Byte is redrawn from a pencil sketch:** a soft dome of a head on sloping shoulders,
   little mitten arms, a soft pear-shaped body, two short legs under a round scoop, and a line that's
   heavier down the sides. Its head tips a little as it moves, and its chest sways out to the side when
   it says ta-da. It also walks with real little steps (a bounce and a waddle, a bit slower), crouches
@@ -111,7 +118,7 @@ launcher (see [Installing](Installing#updating)).
   "Loading…" when a session file disappears.
 
 ## 2026-11-28
-- **Byte has a new look:** no longer a cat, but a soft marshmallow buddy, polished from the owner's
+- **Byte has a new look:** no longer a cat, but a soft marshmallow buddy, polished from a
   "ta-da!" sketch: a round top flowing into a soft, slightly pear-shaped body, little soft arms,
   chubby legs, big eyes and no mouth. It shows how it feels with its eyes, cheeks, arms and legs: **Ta-da!**
   with both arms up when you open your favorites or several at once, strong red cheeks when it's super

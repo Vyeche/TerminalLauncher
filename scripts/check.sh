@@ -1007,6 +1007,54 @@ def act(app):
         assert len(w.sessions) == n + 1, "the same folder was kept twice"
         del w.sessions[-1]; tl.save_sessions(w.sessions); w._rebuild()
 
+        # The search box: hides rows only, and the button at the top never opens what you can't see
+        keep, w.mode = w.sessions, "windows"
+        opened, real_launch = [], tl.launch
+        tl.launch = lambda s: opened.append(s["name"])   # returns None: no error
+        home = tempfile.mkdtemp()
+        w.sessions = [{"name": "Docs", "folder": home, "kind": "claude", "session": "deadbeef", "star": True},
+                      {"name": "API", "folder": home, "kind": "terminal"},
+                      {"name": "Logs (old) C++", "folder": home, "kind": "command", "command": "tail -f x.log"},
+                      {"name": "Docs site", "folder": home, "kind": "terminal"}]
+        w._rebuild()
+        def find(text): w.search.set_text(text); w._filter()
+        vis = lambda: [w.sessions[i]["name"] for i, r in enumerate(w.rows) if r.get_visible()]
+        def pressed(): opened.clear(); w._open_many(); return list(opened)
+        everything = [s["name"] for s in w.sessions]
+        assert w.search_bar.get_visible() and vis() == everything, vis()
+        find("DOCS"); assert vis() == ["Docs", "Docs site"], vis()
+        assert w.title.get_subtitle() == "2 of 4 terminals", w.title.get_subtitle()
+        assert "2" in w.open_btn.get_label() and pressed() == ["Docs", "Docs site"], opened
+        find("site docs"); assert vis() == ["Docs site"], vis()          # every word, in any order
+        assert not w.groups[0].get_visible() and w._select_in is w.group, "an empty group showed"
+        opened.clear(); w._search_enter(None); assert opened == ["Docs site"], opened
+        find("docs"); opened.clear(); w._search_enter(None); assert not opened, "Enter opened with two left"
+        find("claude code"); assert vis() == ["Docs"], vis()             # the type
+        find("tail"); assert vis() == ["Logs (old) C++"], vis()          # the command
+        find("c++ (old)"); assert vis() == ["Logs (old) C++"], vis()     # nothing in it is special
+        find("deadbeef"); assert vis() == [], "a session ID was searched"
+        assert w.stack.get_visible_child_name() == "nomatch" and not w.open_btn.get_sensitive()
+        assert pressed() == [], f"nothing shown, but it opened {opened}"
+        find("   "); assert vis() == everything and w.title.get_subtitle() == "4 terminals", vis()
+        find("api"); w._toggle_all(None); assert sorted(w.checked) == [1], w.checked
+        find("tail"); assert w.select_btn.get_label() == "Select all"
+        w._toggle_all(None); assert sorted(w.checked) == [1, 2], w.checked       # ticks add up over searches
+        assert "1 hidden" in w.open_btn.get_tooltip_text(), w.open_btn.get_tooltip_text()
+        assert pressed() == ["API", "Logs (old) C++"], opened
+        w._toggle_all(None); assert sorted(w.checked) == [1], w.checked          # Clear: only what's shown
+        w.search.set_text("docs"); w.ticks[1].set_active(False)                  # typed, delay not over yet
+        assert pressed() == ["Docs", "Docs site"], opened
+        opened.clear(); w._open_many(favorites=True); assert opened == ["Docs"], opened
+        w._set_star(w.sessions[0]); w._clear_search()
+        find("docs"); w._move(3, -1); w._clear_search()                          # past the hidden rows
+        assert [s["name"] for s in w.sessions] == ["Docs site", "Docs", "API", "Logs (old) C++"], w.sessions
+        find("api"); w._rebuild(); assert vis() == ["API"], "a rebuild lost the search"
+        real, tl.EditDialog = tl.EditDialog, FakeDialog
+        w._edit(None); cap["save"]({"name": "New", "folder": home, "kind": "terminal"}); tl.EditDialog = real
+        assert vis()[-1] == "New" and len(vis()) == 5, vis()                     # it cleared the search
+        w.sessions = w.sessions[:1]; w._rebuild(); assert not w.search_bar.get_visible()
+        tl.launch, w.sessions = real_launch, keep; tl.save_sessions(keep); w._rebuild()
+
         # kitty: a session that's already open there is switched to, not opened (or counted) again
         real_attach, w.mode = tl.kitty_attach, "kitty"
         tl.kitty_attach = lambda entries, switched=None: (switched.extend(entries), [])[1]
@@ -1053,7 +1101,7 @@ def act(app):
                    {"eyes": "sleepy"}, {"snuggle": 1}, {"reach": 1}, {"scratch": 1}, {"eyes": "wide"},
                    {"look": -1}, {"shade": 0.6, "alpha": 0.5, "shrink": 0.1}):
             tl.draw_cat(cairo.Context(surf), 64, tl.cat_pose(**kw))
-            name, _flip = tl.art_for(tl.cat_pose(**kw))     # every pose is one of the owner's drawings
+            name, _flip = tl.art_for(tl.cat_pose(**kw))     # every pose is one of Byte's drawings
             assert tl.art(name), ("no drawing for", kw, name)
         assert all(tl.art(f"byte-{n}") for n in range(1, 17)), "an awake drawing is missing"
         assert tl.art("byte-tada") and tl.art("byte-angry"), "the ta-da or angry drawing is missing"
@@ -1098,7 +1146,7 @@ def act(app):
         assert tl.art_for(tl.cat_pose(snuggle=1.0, eyes="happy"))[0] == "byte-13", "a snuggle shows ta-da"
         assert tl.art_for(tl.cat_pose(held=True, sprite="byte-sleep-1"))[0] == "byte-10", "carried asleep: still lying"
         assert tl.draw_art(cairo.Context(surf), 64, tl.cat_pose(melt=1.0)) is False, "melted: no fallback to the old look"
-        # the owner's outfits: every pose shows a drawing of that outfit (never the plain one), the code's
+        # Byte's outfits: every pose shows a drawing of that outfit (never the plain one), the code's
         # scarf isn't drawn over it, its ears fit in Byte's square even mid-hop, and ☰ → Byte's outfit saves it
         names = [f"byte-{n}" for n in range(1, 17)] + ["byte-tada", "byte-angry"] + [f"byte-sleep-{n}" for n in range(1, 9)]
         real_scarf, drawn = tl.draw_scarf, []
@@ -1120,7 +1168,7 @@ def act(app):
         for odd in ([], {}, None, 5):                    # a hand-edited setting never stops the window
             tl.set_outfit(odd); assert tl.outfit() == "plain", odd
         tl.set_outfit("no-such-outfit"); assert tl.outfit() == "plain" and tl.outfit_name("byte-15") == "byte-15"
-        # asleep on its back: all 8 frames of the owner's sprite sheet are there, and the snore loop
+        # asleep on its back: all 8 frames of the sleeping sprite sheet are there, and the snore loop
         # goes 1, 2 (breathing), 2, 3 (a big bubble), 4 (pop), 5, 6, 7, then 8 and 1; animations off: 1
         assert all(tl.sleep_frame(n) for n in range(1, 9)), "a sleeping frame is missing"
         assert [tl.snore_frame(s) for s in (0, 2, 80, 82, 97, 99, 101, 103, 106, 110)] == [1, 2, 2, 3, 4, 5, 6, 7, 8, 1]
@@ -1215,7 +1263,7 @@ def act(app):
         assert d and d["way"] == "in" and w.cat.spot == "arriving" and not w.cat.target and not w.cat.path, \
             ("it set off for the row in the middle of its door", w.cat.spot, w.cat.target)   # walks no further
         w.cat._door_step(d["t"] + 9); assert w.cat.spot == "floor" and w.cat.x == d["bx"]
-        # resting and waking: it flops on its back (the owner's sprite sheet) when asleep, snores,
+        # resting and waking: it flops on its back (the sleeping sprite sheet) when asleep, snores,
         # and stretches when it wakes up; without those drawings it melts or lies down
         w.cat.nap(); assert w.cat.rest in ("sprite", "belly") and w.cat.was_asleep
         w.cat.anims = []; w.cat.slept_at = time.monotonic() - 5

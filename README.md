@@ -80,7 +80,14 @@ choices) aren't moved.
 **▶** on a row opens that one now. Tick a few rows and use the button at the top to open them together
 (nothing ticked = all). **Folder…** opens a shell anywhere without adding it to the list.
 Drag a row by its handle (or anywhere on it) to change the order; **⋮** also has Move up / Move down.
-Shortcuts: `Ctrl+N` add, `Ctrl+O` folder, `Ctrl+Enter` open, `Ctrl+Shift+Enter` open favorites.
+Shortcuts: `Ctrl+F` search, `Ctrl+N` add, `Ctrl+O` folder, `Ctrl+Enter` open, `Ctrl+Shift+Enter` open favorites.
+
+### Search
+Type in the box above the list to filter it by name, folder, type or command. `Ctrl+F` jumps there,
+`Escape` clears it, and `Enter` opens the terminal when only one is left. While you search, the
+button at the top opens the ones you ticked or, with nothing ticked, only the ones shown.
+
+![Typing "site" in the search box leaves three terminals and the top button says "Add 3 to kitty"; adding "docs" leaves one; Escape brings the whole list back](docs/images/gifs/search.gif)
 
 ### Favorites
 **☆** on a row makes it a favorite: it moves up into **★ Favorites** at the top of the window
@@ -111,7 +118,7 @@ tips back. Sounds also stay off when your desktop's own event sounds are off.
 
 ### Byte, the launcher's buddy
 Byte is a little buddy (a big round head, big dark eyes, no mouth, a small soft body, drawn in a bold
-black line, and a red scarf), drawn by the owner, who lives in the window. You never
+black line, and a red scarf) who lives in the window. Byte is vibe-coded with AI, based on a drawing my girlfriend made. You never
 have to look after it; it just keeps you company:
 - It **walks around**: along the bottom of the window, up into the empty space beside the list, over
   to the row you just starred or opened, and it **peeks in** from the window's edges. Now and then it
@@ -133,7 +140,7 @@ have to look after it; it just keeps you company:
   sleeps, flopped on its back or curled up on its tummy: on its back it snores, and a sleep bubble
   grows until it pops, it blinks awake for a moment and drifts off again. It stretches when it wakes up.
 - It can **dress up**: **☰ → Byte's outfit** picks its plain red scarf (the default), a red bear
-  hood and scarf, or a red bear hood and bow, all drawn by the owner. The bear outfits stay on in
+  hood and scarf, or a red bear hood and bow. The bear outfits stay on in
   every pose, asleep too, and Byte asks "How do I look?" when you pick one (if it's awake).
 - What it says shows in a **speech bubble** next to it that pops up, types itself out and fades
   after a few seconds. On the floor, the bubble sits beside it, so it never covers your list.
@@ -265,7 +272,7 @@ as [SECURITY.md](SECURITY.md) explains.
 
 ## Authoring
 Terminal Launcher was written with AI coding assistance, directed and reviewed by a human who decided
-its design and scope. The app itself contains no AI and makes no network calls: it starts terminals
+its design and scope. Byte is vibe-coded with AI, based on a drawing my girlfriend made. The app itself contains no AI and makes no network calls: it starts terminals
 on your machine and keeps its list in your config folder.
 
 It was built with [HOL Guard](https://hol.org/guard) in the loop: the AI coding sessions that worked
