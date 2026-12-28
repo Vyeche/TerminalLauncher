@@ -21,6 +21,7 @@ any Linux desktop with GTK 4 and libadwaita 1.4+, and on macOS with Homebrew's G
 | `docs/wiki/` | the GitHub wiki's pages (a line in `Whats-New.md` for user-visible changes) |
 | `docs/images/` | README screenshots and GIFs, made from a made-up list (`tools/`) |
 | `tools/byte_mcp.py` | an MCP server (stdio, standard library only) that drives Byte in the real app on a hidden display; `--self-test` runs every interaction |
+| `tools/tl-mcp/` | an MCP server (stdio) written in Blood, experimental: `list_entries` and `open_entry` run `--list --json` and `--open=NAME`; `check.sh` builds and tries it when `blood` is installed, and `.github/workflows/blood-scan.yml` scans it |
 | `.github/` | the Gauntlet (CI), the Tripwire (outside PRs that touch the checks wait for the `gauntlet-ok` label), Scorecard, the Welcome note (first issue or PR), Release Drafter (draft release notes), Release files (a source tarball with signed provenance on each published release), Dependabot, issue forms, PR template, funding, code owners |
 | `.coderabbit.yaml` | CodeRabbit's review settings for pull requests on GitHub |
 | `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`, `LICENSE` (MIT) | community files |
@@ -111,7 +112,12 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   its chin line, is cut out of the band, so it stays in front. Two tails hang straight down under a
   knot in the middle (a little to the side Byte faces); where its body leans or sits turned, their tips
   hang a little that way (`SCARF_HANG`). Asleep, no scarf (the owner's call). Every awake drawing needs a `SCARF` entry
-  (`check.sh` checks). Archived (drawn by `draw_cat` only if a PNG is missing): the earlier vector
+  (`check.sh` checks). **Outfits** (☰ → Byte's outfit, settings key `outfit`, `OUTFITS`, `set_outfit`,
+  `outfit_name`): the owner's own drawings, shared with the Mumbles app, in `assets/byte-bear-scarf/` and
+  `assets/byte-bear-bow/`, each drawn to swap one for one with its plain drawing; plain stays the
+  default. An outfit has no code-drawn scarf, naps only on its tummy (`byte-16`), and a pose it has no
+  drawing for uses a stand-in from the same outfit (`OUTFIT_STANDIN`), never the plain one (`check.sh`
+  checks, and that the ears fit). Archived (drawn by `draw_cat` only if a PNG is missing): the earlier vector
   look, a soft marshmallow buddy polished from the owner's "ta-da!" sketch
   and traced from the owner's standing sketch (a soft hand-drawn dome of a head, a little wider than
   tall, pinching softly into sloping shoulders that end in little mitten arms; a soft pear of a torso,

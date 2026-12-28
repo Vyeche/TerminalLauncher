@@ -36,7 +36,7 @@ omp, opencode, Codex CLI, Antigravity CLI), a plain shell in a project folder, o
 - [Open in](Open-In-Modes): your kitty window, one GNOME Terminal window, or separate COSMIC windows, and **Move to monitor**
 - [Byte and badges](Byte-the-Cat): the little marshmallow buddy at the bottom, its jokes and words of the day, and twelve badges to find
 - [Start at login](Start-At-Login): what opens when you log in, and how to check it
-- [Command line](Command-Line): `--all`, `--all-windows`, `--autostart`, `--dry-run`, `--sounds`
+- [Command line](Command-Line): `--all`, `--all-windows`, `--autostart`, `--open`, `--list`, `--dry-run`, `--sounds`
 - [Files and settings](Files-and-Settings): `sessions.json`, `settings.json`, coming from Claude Launcher
 - [Troubleshooting](Troubleshooting)
 

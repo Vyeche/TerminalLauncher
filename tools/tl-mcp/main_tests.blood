@@ -1,0 +1,109 @@
+namespace tl_mcp
+
+/// The reply text of a step, or "" when it isn't a reply.
+priv fn reply_of(s: Step) -> str {
+    match s {
+        .Reply(r) => r.clone(),
+        _ => "",
+    }
+}
+
+test "initialize echoes the client's protocol version" {
+    let r = reply_of(route(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{}}}"#))
+    assert r == r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}},"serverInfo":{"name":"terminal-launcher","version":"0.1.0"}}}"#
+}
+
+test "initialize without a version answers 2025-06-18" {
+    let r = reply_of(route(r#"{"jsonrpc":"2.0","id":"a","method":"initialize"}"#))
+    assert r.starts_with(r#"{"jsonrpc":"2.0","id":"a","result":{"protocolVersion":"2025-06-18","#)
+}
+
+test "notifications and blank lines get no reply" {
+    assert route(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) is .Quiet
+    assert route(r#"{"jsonrpc":"2.0","method":"no/such/thing"}"#) is .Quiet
+    assert route("   ") is .Quiet
+}
+
+test "ping answers an empty result" {
+    assert reply_of(route(r#"{"jsonrpc":"2.0","id":7,"method":"ping"}"#)) == r#"{"jsonrpc":"2.0","id":7,"result":{}}"#
+}
+
+test "tools/list names both tools with schemas" {
+    let r = reply_of(route(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#))
+    assert r.contains(r#""name":"list_entries""#) && r.contains(r#""name":"open_entry""#)
+    assert r.contains(r#""required":["name"]"#) && r.contains(r#""dry_run":{"type":"boolean""#)
+    let v = std.json.Value.parse(r) ?? std.json.Value.Null
+    assert v.is_object()
+}
+
+test "list_entries runs --list --json" {
+    let s = route(r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_entries","arguments":{}}}"#)
+    assert match s {
+        .Run { id, args, both } => id == "3" && args.len() == 2 && args[0] == "--list" && args[1] == "--json" && !both,
+        _ => false,
+    }
+}
+
+test "open_entry keeps the name one argument, with --dry-run when asked" {
+    let s = route(r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"open_entry","arguments":{"name":"My \"web\" site --all","dry_run":true}}}"#)
+    assert match s {
+        .Run { id, args, both } => id == "4" && args.len() == 2 && args[0] == "--open=My \"web\" site --all" && args[1] == "--dry-run" && both,
+        _ => false,
+    }
+    let t = route(r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"open_entry","arguments":{"name":"Agent"}}}"#)
+    assert match t {
+        .Run { args, .. } => args.len() == 1 && args[0] == "--open=Agent",
+        _ => false,
+    }
+}
+
+test "open_entry refuses a missing name or an odd dry_run without running anything" {
+    let a = reply_of(route(r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"open_entry","arguments":{}}}"#))
+    assert a.contains(r#""isError":true"#) && a.contains("needs the entry's name")
+    let b = reply_of(route(r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"open_entry","arguments":{"name":"Agent","dry_run":"yes"}}}"#))
+    assert b.contains(r#""isError":true"#) && b.contains("dry_run must be")
+    let c = reply_of(route(r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"open_entry"}}"#))
+    assert c.contains(r#""isError":true"#)
+}
+
+test "open_entry refuses an argument it doesn't know, so a misspelled dry_run never opens for real" {
+    let a = reply_of(route(r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"open_entry","arguments":{"name":"Agent","dryRun":true}}}"#))
+    assert a.contains(r#""isError":true"#) && a.contains("only name and dry_run")
+    let b = reply_of(route(r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"open_entry","arguments":{"name":"Agent","dry_run":true,"dry_run":false}}}"#))
+    assert b.contains(r#""isError":true"#) && b.contains("only name and dry_run")
+}
+
+test "an unknown tool is a tool error, not a protocol error" {
+    let r = reply_of(route(r#"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"rm_rf","arguments":{}}}"#))
+    assert r.starts_with(r#"{"jsonrpc":"2.0","id":8,"result":{"content":[{"type":"text","text":"Unknown tool: rm_rf."#)
+    assert r.ends_with(r#""isError":true}}"#)
+}
+
+test "an unknown method with an id is -32601" {
+    let r = reply_of(route(r#"{"jsonrpc":"2.0","id":9,"method":"resources/list"}"#))
+    assert r == r#"{"jsonrpc":"2.0","id":9,"error":{"code":-32601,"message":"Method not found: resources/list"}}"#
+}
+
+test "malformed JSON is -32700 with a null id" {
+    let r = reply_of(route("{not json"))
+    assert r == r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"Parse error"}}"#
+    assert reply_of(route("[1,2]")).contains("-32600")
+}
+
+test "a run that timed out says it may still be running" {
+    assert run_failure("app.py", .TimedOut).contains("may still be running")
+    assert run_failure("app.py", .NotFound).starts_with("Couldn't run python3 app.py: ")
+}
+
+test "finish: output becomes text; a non-zero exit is an error" {
+    let ok = finish("1", .Some(0), "[]\n", "", false)
+    assert ok == r#"{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"[]"}],"isError":false}}"#
+    let missing = finish("2", .Some(2), "", "No entry called 'X'.\n", true)
+    assert missing.contains(r#""text":"No entry called 'X'.""#) && missing.ends_with(r#""isError":true}}"#)
+    let both = finish("3", .Some(0), "would start: a\n", "note\n", true)
+    assert both.contains(r#""text":"would start: a\nnote""#)
+    let quiet = finish("5", .Some(0), "", "\n", true)
+    assert quiet.contains(r#""text":"Terminal Launcher started it"#) && quiet.ends_with(r#""isError":false}}"#)
+    let killed = finish("4", .None, "", "", false)
+    assert killed.contains("didn't finish") && killed.contains(r#""isError":true"#)
+}

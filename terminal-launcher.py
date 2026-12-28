@@ -60,9 +60,16 @@ DEFAULTS = []   # a new install starts with an empty list
 
 
 # ---------- storage ----------
+READ_ONLY = False    # --list and dry runs from the command line: read the files, never write any
+
+
 def _migrate_old_config():
     """First run after the rename: copy the Claude Launcher list and settings over (old ones are kept)."""
+    global CONFIG, SETTINGS
     if CONFIG.exists() or not OLD_CONFIG.exists():
+        return
+    if READ_ONLY:                                   # only looking: read the old files where they are
+        CONFIG, SETTINGS = OLD_CONFIG, OLD_CONFIG.with_name("settings.json")
         return
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     for name in ("sessions.json", "settings.json"):
@@ -79,6 +86,9 @@ def _keep_broken(path, why):
     """A file that isn't valid JSON (a hand edit with a stray comma) is copied to NAME.broken before
     anything is saved over it, so nothing in it is lost."""
     print(f"terminal-launcher: can't read {path}: {why}", file=sys.stderr)
+    if READ_ONLY:
+        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read"
+        return
     try:
         shutil.copy2(path, path.with_name(path.name + ".broken"))
         LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read, so a copy was kept as {path.name}.broken"
@@ -104,7 +114,7 @@ def load_sessions():
 
 
 def save_sessions(sessions):
-    if CONFIG.name in NO_SAVE:   # unreadable and not copied (see _keep_broken): leave it alone
+    if READ_ONLY or CONFIG.name in NO_SAVE:   # only looking, or unreadable and not copied (_keep_broken)
         return
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     tmp = CONFIG.with_suffix(".tmp")
@@ -243,7 +253,7 @@ def _inner(entry, tag=None):
     label, new, resume = AGENTS[agent]
     sid = (entry.get("session") or "").strip()
     cmd = resume.format(sid=shlex.quote(sid)) if sid else new
-    name = (entry.get("name") or "").strip()
+    name = str(entry.get("name") or "").strip()   # (a hand-edited list may hold a number for a name)
     if agent == "claude" and name:
         # The entry's name on the tab and in Claude's prompt box. An older Claude would refuse --name,
         # so the terminal's own shell (its PATH, its claude) asks `claude --help` first.
@@ -971,19 +981,48 @@ SNORE_LOOP = 120.0                                 # (awake, one canvas each) an
 ART_SCALE, ART_FLOOR = 0.457, 270                  # (on its back, snoring); one round of the snoring, in seconds
 SLEEP_SCALE = 0.40                                 # awake frames: units a pixel, and where the floor is on their canvas
 _art = {}
+# The owner's outfits for Byte (☰ → Byte's outfit, settings key "outfit"): assets/byte-<outfit>/, drawn
+# to swap one for one with the plain drawings. A pose an outfit has no drawing for uses a stand-in from
+# the same outfit (`OUTFIT_STANDIN`; asleep always byte-16), so the outfit never comes off.
+OUTFITS = {"plain": "Plain, with its red scarf", "bear-scarf": "Red bear hood and scarf",
+           "bear-bow": "Red bear hood and bow"}
+OUTFIT_STANDIN = {"byte-15": "byte-16", "byte-11": "byte-tada", "byte-angry": "byte-1"}
+_outfit = ["plain"]
 
 
-def art(name):
+def set_outfit(name):
+    """Dress Byte in one of `OUTFITS` (anything else means plain)."""
+    _outfit[0] = name if isinstance(name, str) and name in OUTFITS else "plain"
+
+
+def outfit():
+    return _outfit[0]
+
+
+def outfit_name(name):
+    """The drawing that shows `name` in the current outfit: itself, or a stand-in from the same outfit."""
+    if outfit() == "plain":
+        return name
+    if name.startswith("byte-sleep"):
+        return "byte-16"
+    return OUTFIT_STANDIN.get(name, name)
+
+
+def art(name, dress=None):
     """One of the owner's drawings of Byte ("byte-5", "byte-sleep-3") as a cairo surface, or None if
-    the file is missing (then Byte is drawn the old way, `draw_cat`'s archived pencil look)."""
-    if name not in _art:
+    the file is missing (then Byte is drawn the old way, `draw_cat`'s archived pencil look). With an
+    outfit (`dress`, or the current one), its own drawing, or the plain one if that outfit lacks it."""
+    dress = dress or outfit()
+    if (dress, name) not in _art:
         import cairo
         folder = "byte-sleep" if name.startswith("byte-sleep") else "byte"
+        if dress != "plain" and (BYTE_ART / f"byte-{dress}" / f"{name}.png").exists():
+            folder = f"byte-{dress}"
         try:
-            _art[name] = cairo.ImageSurface.create_from_png(str(BYTE_ART / folder / f"{name}.png"))
+            _art[dress, name] = cairo.ImageSurface.create_from_png(str(BYTE_ART / folder / f"{name}.png"))
         except Exception:
-            _art[name] = None
-    return _art[name]
+            _art[dress, name] = None
+    return _art[dress, name]
 
 
 def sleep_frame(n):
@@ -1240,6 +1279,7 @@ def draw_art(cr, size, p):
     if (p.get("melt", 0) > 0 or p.get("lie", 0) > 0) and not p.get("held"):
         return False                                  # resting without the sleep drawings: the old look
     name, flip = art_for(p)
+    name = outfit_name(name)
     surface = art(name)
     if not surface:
         return False
@@ -1269,7 +1309,8 @@ def draw_art(cr, size, p):
     cr.scale(-k if flip else k, k)
     cr.translate(-ax, -ay)
     cr.set_source_surface(surface, 0, 0); cr.paint()
-    draw_scarf(cr, name, surface, p.get("t", 0.0) if p.get("scarf_sway", True) else 0.0)   # still if animations are off
+    if outfit() == "plain":                           # (the outfits have their own, drawn in)
+        draw_scarf(cr, name, surface, p.get("t", 0.0) if p.get("scarf_sway", True) else 0.0)   # still if animations are off
     cr.restore()
     if p.get("kick"):                                 # the pebble it kicked, rolling off and fading
         f = p["kick"]
@@ -2870,6 +2911,8 @@ class Cat:
     def _rest_kind(self):
         """How it rests asleep, picked each time: on its back, snoring ("sprite"), or curled up on
         its tummy ("belly"), from the owner's drawings; without them, melted flat or on its side."""
+        if outfit() != "plain" and art("byte-16"):  # an outfit: only its tummy drawing
+            return "belly"
         if all(sleep_frame(n) for n in range(1, 9)) and art("byte-15") and art("byte-16"):
             return self.rng.choice(["sprite", "belly"])
         return self.rng.choice(["melt", "lie"])
@@ -3254,6 +3297,10 @@ class Window(Adw.ApplicationWindow):
             a = Gio.SimpleAction.new(name, None)
             a.connect("activate", lambda *_a, cb=cb: cb())
             self.add_action(a)
+        set_outfit(settings.get("outfit", "plain"))
+        dress = Gio.SimpleAction.new_stateful("outfit", GLib.VariantType.new("s"), GLib.Variant("s", outfit()))
+        dress.connect("change-state", self._outfit_changed)
+        self.add_action(dress)
         stay = Gio.SimpleAction.new_stateful("byte-stay", None, GLib.Variant("b", settings.get("cat_stay") is True))
         stay.connect("change-state", self._stay_changed)
         self.add_action(stay)
@@ -3291,6 +3338,10 @@ class Window(Adw.ApplicationWindow):
         cat_menu.append("Byte", "win.cat")
         cat_menu.append("Byte watches my kitty tabs", "win.watch")
         cat_menu.append("Byte can leave the window", "win.outside")
+        dress = Gio.Menu()
+        for key, label in OUTFITS.items():
+            dress.append(label, f"win.outfit::{key}")
+        cat_menu.append_submenu("Byte's outfit", dress)
         cat_menu.append("Badges…", "win.badges")
         primary.append_section(None, cat_menu)
         header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=primary,
@@ -3989,6 +4040,21 @@ class Window(Adw.ApplicationWindow):
             self.cat.set_visible(on)
             (self.cat.start if on else self.cat.stop)()
 
+    def _outfit_changed(self, act, value):
+        """☰ → Byte's outfit: dress Byte in another of the owner's outfits; it shows it off."""
+        name = value.get_string()
+        if name not in OUTFITS or name == outfit():
+            return
+        act.set_state(value)
+        set_outfit(name)
+        save_setting("outfit", name)
+        c = self.cat
+        if c.rest == "sprite" and name != "plain":    # an outfit naps only on its tummy
+            c.rest = "belly"
+        c.area.queue_draw()
+        if self.cat_on and c.visible and not c.asleep():
+            c.react("tada", "How do I look?")
+
     def _index(self, entry):
         return next((k for k, s in enumerate(self.sessions) if s is entry), None)
 
@@ -4426,12 +4492,48 @@ def autostart_main(argv):
         return []
     if not DRY_RUN:
         time.sleep(5)   # give the desktop a moment to finish starting
+    return open_entries(picked)
+
+
+def open_entries(picked):
+    """Open `picked` the way the launcher is set to open (Open in). Returns the errors."""
     mode = load_mode()
     if mode == "kitty":
         return kitty_attach(picked)
     if mode == "tabs":
         return launch_tabs(picked)
     return [e for e in (launch(s) for s in picked) if e]
+
+
+def entry_name(s):
+    """The name an entry goes by for --list and --open: its name, or (as in the window) the last part
+    of its folder. Always one line of text, whatever a hand-edited list holds (a number, a tab or a
+    line break in a name): runs of spaces count as one space."""
+    folder = str(s["folder"])
+    return " ".join(str(s.get("name") or "").split()) or " ".join(Path(folder).name.split()) or folder
+
+
+def list_entries(sessions=None):
+    """--list: the saved entries, for people and scripts (names, kinds, stars; no folders or IDs)."""
+    return [{"name": entry_name(s), "kind": str(s.get("kind") or "claude"), "favorite": bool(s.get("star")),
+             "autostart": bool(s.get("autostart"))} for s in (load_sessions() if sessions is None else sessions)]
+
+
+def find_entry(name):
+    """--open NAME: the one saved entry called `name` (case and outer spaces ignored), or an error.
+    When names differ only in capitals ("docs" and "Docs"), the one spelled exactly as asked wins."""
+    sessions = load_sessions()
+    asked = " ".join(name.split())
+    hits = [s for s in sessions if entry_name(s).casefold() == asked.casefold()]
+    exact = [s for s in hits if entry_name(s) == asked]
+    if len(exact) == 1:
+        hits = exact
+    if len(hits) == 1:
+        return hits[0], None
+    names = ", ".join(repr(e["name"]) for e in list_entries(sessions))
+    if not hits:
+        return None, f"No entry called {name!r}. Saved entries: {names or 'none'}"
+    return None, f"{len(hits)} entries are called {name!r}; rename one in the launcher so they differ"
 
 
 def log(msg):
@@ -4448,6 +4550,8 @@ With no option, the {APP_NAME} window opens.
   --all          open every entry in the list as tabs of one terminal window
   --all-windows  open every entry in a window of its own
   --autostart    open the entries marked "Start when I log in" (what the login entry runs)
+  --open NAME    open the saved entry called NAME, the way the launcher is set to open
+  --list         print the saved entries: name, kind, ★ for favorites (--json: as JSON)
   --dry-run      with any of these: only print what would open
   --sounds       make and play the launcher's sounds, one after another
   --help         show this help"""
@@ -4455,20 +4559,59 @@ With no option, the {APP_NAME} window opens.
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if "--help" in args or "-h" in args:
+    if hasattr(sys.stdout, "reconfigure"):          # a ★ or a name the terminal's encoding lacks
+        sys.stdout.reconfigure(errors="backslashreplace")   # is printed escaped instead of crashing
+    open_name = None
+    for i, a in enumerate(list(args)):               # --open NAME or --open=NAME
+        if a.startswith("--open="):
+            open_name, args = a[7:], args[:i] + args[i + 1:]
+            break
+        if a == "--open":
+            if i + 1 >= len(args):
+                print(f"--open needs the name of an entry\n\n{USAGE}", file=sys.stderr)
+                sys.exit(2)
+            open_name, args = args[i + 1], args[:i] + args[i + 2:]
+            break
+    if open_name is not None and not open_name.strip():
+        print(f"--open needs the name of an entry\n\n{USAGE}", file=sys.stderr)
+        sys.exit(2)
+    if "--help" in args or "-h" in args:            # (after --open, so an entry may be called --help)
         print(USAGE)
         sys.exit(0)
-    unknown = [a for a in args if a not in ("--all", "--all-windows", "--autostart", "--dry-run", "--sounds")]
+    unknown = [a for a in args if a not in ("--all", "--all-windows", "--autostart", "--dry-run", "--sounds",
+                                            "--list", "--json")]
     if unknown:
         print(f"Unknown option: {unknown[0]}\n\n{USAGE}", file=sys.stderr)
         sys.exit(2)
+    if "--json" in args and "--list" not in args:
+        print(f"--json goes with --list\n\n{USAGE}", file=sys.stderr)
+        sys.exit(2)
     DRY_RUN = "--dry-run" in args
+    READ_ONLY = "--list" in args or (DRY_RUN and (open_name is not None or bool(
+        {"--autostart", "--all", "--all-windows"} & set(args))))
     if "--sounds" in args:   # hear the launcher's sounds, one after another
         for name in list(SOUNDS) + list(SOUND_MAKERS):
             print(f"{name}: {sound_file(name)}")
             play_sound(name)
             time.sleep(0.8)
         sys.exit(0)
+    if "--list" in args:
+        rows = list_entries()
+        if CONFIG.name in LOAD_PROBLEMS:            # unreadable (stderr says why): not an empty list
+            sys.exit(1)
+        if "--json" in args:                        # plain ASCII unless the output is UTF-8
+            utf8 = (sys.stdout.encoding or "").lower().replace("-", "") == "utf8"
+            print(json.dumps(rows, ensure_ascii=not utf8))
+        else:
+            for r in rows:
+                print("\t".join([r["name"], r["kind"]] + (["★"] if r["favorite"] else [])))
+        sys.exit(0)
+    if open_name is not None:
+        entry, err = find_entry(open_name)
+        errs = [err] if err else open_entries([entry])
+        for e in errs:
+            print(e, file=sys.stderr)
+        sys.exit(2 if err else 1 if errs else 0)
     if "--autostart" in args:
         errs = autostart_main(args)
         if not DRY_RUN:

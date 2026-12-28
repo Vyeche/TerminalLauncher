@@ -187,6 +187,23 @@ class Session:
         time.sleep(0.6)
         return self.report("☰ → Byte")
 
+    def outfit(self, label):
+        """☰ → Byte's outfit → `label` (one of the outfits' menu labels)."""
+        r = self.need()
+        cm.menu_item(r, r.header("menu"), "Byte's outfit", check=False)
+        time.sleep(0.6)                               # the submenu slides in
+        hit, end = None, time.time() + 2              # then the outfit in it
+        while hit is None and time.time() < end:
+            hit = r.find(win=cm.TITLE, pop=True, type="GtkLabel", text=label, need=False)
+            time.sleep(0.05)
+        if hit is None:
+            return {"error": f"no outfit {label!r} in the menu"}
+        x, y, w, h = hit["box"]
+        r.click(round(x + w / 2), round(y + h / 2), t=0.3)
+        r.glide(*r.park(), t=0.2)
+        time.sleep(0.8)
+        return self.report(f"☰ → Byte's outfit → {label}")
+
     def wait(self, timeout=15):
         self.need().wait_cat(timeout=timeout)
         return self.report("waited")
@@ -290,6 +307,12 @@ class Session:
                 check("Open favorites (Ctrl+Shift+Enter): ta-da", "tada" in a["moves"] and "open" in a["sounds"], a)
                 a = self.row("Mobile app", "play")
                 check("▶ on a row: open sound and a wave", "open" in a["sounds"] and "wave" in a["moves"], a)
+            with step('outfits'):
+                a = self.outfit("Red bear hood and bow")
+                check("☰ → Byte's outfit: the bear hood and bow, and a ta-da", a["byte"]["outfit"] == "bear-bow"
+                      and "tada" in a["moves"], a["byte"])
+                a = self.outfit("Plain, with its red scarf")
+                check("back to plain", a["byte"]["outfit"] == "plain", a["byte"])
             with step('hide and show'):
                 a = self.menu("Hide Byte")
                 check("Hide Byte: hidden", not a["byte"]["visible"], a["byte"])
