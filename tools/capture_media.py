@@ -2,7 +2,7 @@
 """capture_media.py: record Terminal Launcher's README screenshots and GIFs, and the raw take for
 the video, on a HIDDEN Xvfb display with a made-up list in a throwaway home folder.
 
-    python3 tools/capture_media.py WORK_DIR [probe] [stills] [drag] [tick] [add] [favorites] [cat] [tour]
+    python3 tools/capture_media.py WORK_DIR [probe] [stills] [drag] [tick] [search] [add] [favorites] [cat] [tour]
                                                      (default: everything but probe)
 
   probe      WORK_DIR/probe-*.png: the window, the Add dialog and two menus with a cross on every
@@ -13,6 +13,7 @@ the video, on a HIDDEN Xvfb display with a made-up list in a throwaway home fold
   drag       docs/images/gifs/drag.gif     (also a real test of dragging: exits 1 if the saved order
                                             isn't the one the drag asked for)
   tick       docs/images/gifs/tick-and-open.gif
+  search     docs/images/gifs/search.gif  (typing filters the list; Escape clears it)
   add        docs/images/gifs/add.gif
   favorites  docs/images/gifs/favorites.gif  (☆ on a row: it pops, glows and moves up; then another
                                               row is dragged into Favorites; checks both got starred)
@@ -836,6 +837,26 @@ def scene_tick(r):
     to_gif(mkv, os.path.join(IMAGES, "gifs", "tick-and-open.gif"), start=0.2)
 
 
+def scene_search(r):
+    """Ctrl+F, "site" (three left), one more word (one left), then Escape: the whole list again."""
+    r.start(SESSIONS[:7], settings={"badges": badges("polyglot")})
+    r.glide(*r.park(), t=0.1)
+    mkv = os.path.join(r.work, "search.mkv")
+    rec, _ = r.record(mkv)
+    time.sleep(0.8)
+    r.X.key("ctrl+f")
+    time.sleep(0.5)
+    r.X.type("site", delay=0.16)
+    time.sleep(1.5)
+    r.X.type(" docs", delay=0.16)
+    time.sleep(1.5)
+    r.X.key("Escape")
+    time.sleep(1.2)
+    r.stop_record(rec)
+    r.stop()
+    to_gif(mkv, os.path.join(IMAGES, "gifs", "search.gif"), start=0.2)
+
+
 def scene_add(r):
     r.start(SESSIONS[:7])
     mkv = os.path.join(r.work, "add.mkv")
@@ -1109,7 +1130,7 @@ def scene_tour(r):
 
 
 SCENES = {"probe": scene_probe, "stills": scene_stills, "drag": scene_drag, "tick": scene_tick,
-          "add": scene_add, "favorites": scene_favorites, "cat": scene_cat, "tour": scene_tour}
+          "search": scene_search, "add": scene_add, "favorites": scene_favorites, "cat": scene_cat, "tour": scene_tour}
 
 
 def main():

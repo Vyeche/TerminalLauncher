@@ -1,9 +1,9 @@
 # Byte and badges
 
-Byte is a little buddy drawn by the owner: a big round head, big dark eyes and no mouth, a small
+Byte is a little buddy: a big round head, big dark eyes and no mouth, a small
 soft body with short arms and legs, in a bold black line and flat white, with a red scarf wrapped
-round its neck (off when it sleeps). Every pose is one of the
-owner's drawings (it was a soft marshmallow drawn in code from a pencil sketch until December 2026). It lives in the launcher's window. You never have to play with it or look after it: it's just there,
+round its neck (off when it sleeps). Byte is vibe-coded with AI, based on a drawing my girlfriend made.
+Every pose is a picture of its own (until December 2026 it was a soft marshmallow drawn in code from a pencil sketch). It lives in the launcher's window. You never have to play with it or look after it: it's just there,
 and it does little things. (Until November 2026 Byte was a ginger cat.)
 
 ![Byte walks along the bottom of the window and climbs into the right margin, gets a click and asks "What can I do for you?" with A tip, A joke and My badges, then says "Back in a bit.", walks to the right, and goes out by a little door that pops up and sinks away; then a door pops up on the left and it walks back in](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/gifs/cat.gif)
@@ -155,7 +155,7 @@ Opening only counts for real opens, not with `--dry-run`. Badges and their count
 `settings.json` ([Files and settings](Files-and-Settings#settingsjson)).
 
 ## Outfits
-**☰ → Byte's outfit** dresses Byte in one of three looks, all drawn by the owner: **Plain, with its
+**☰ → Byte's outfit** dresses Byte in one of three looks: **Plain, with its
 red scarf** (the default), **Red bear hood and scarf**, or **Red bear hood and bow**. The bear
 outfits stay on in every pose, asleep too (the plain scarf comes off to sleep). When you pick one
 while Byte is awake and in view, it throws its arms up and asks "How do I look?" In a bear hood it naps curled up on its tummy, and when it's grumpy it shows an anger mark

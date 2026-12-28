@@ -916,6 +916,7 @@ CAT_TIPS = [  # things you can check yourself in a shell or in the launcher
     "Drag a row into Favorites to star it. Drag it out to unstar it.",
     "Ctrl+Shift+Enter opens all your favorites at once.",
     "Tick a few rows, then Ctrl+Enter opens them together.",
+    "Ctrl+F here searches your list by name, folder, type or command.",
     "Rows that open at login say \"starts at login\" under their name.",
     "In bash, Alt+. brings back the last word of your previous command.",
     "rm -rf also deletes hidden files and every folder inside. Check the path with ls -A first.",
@@ -939,7 +940,7 @@ CAT_LINE, CAT_EYE = (0.38, 0.30, 0.38), (0.16, 0.12, 0.19)
 CAT_PINK, CAT_RED = (0.98, 0.60, 0.67), (0.92, 0.30, 0.40)       # happy cheeks; super happy cheeks
 CAT_GOLD = (1.0, 0.80, 0.20)
 CAT_SHADE = (0.22, 0.17, 0.28)   # going into its door's dark doorway
-# Byte's shape, traced from the owner's sketches: a big round head (`head_r`, `head_w` its width against
+# Byte's shape, traced from pencil sketches: a big round head (`head_r`, `head_w` its width against
 # its height) sitting right on sloping shoulders, a soft pear of a body (`torso_w` wide at the hips,
 # narrower under the arms by `tuck`) and feet that come to a soft point. `line`: how much the outline's
 # weight varies, like a pencil's (0 even .. 1 light on top and underneath, heavier down the sides).
@@ -976,12 +977,12 @@ def cat_pose(**kw):
     return p
 
 
-BYTE_ART = Path(__file__).resolve().parent / "assets"   # the owner's drawings of Byte: byte/byte-1..16.png
+BYTE_ART = Path(__file__).resolve().parent / "assets"   # Byte's drawings: byte/byte-1..16.png
 SNORE_LOOP = 120.0                                 # (awake, one canvas each) and byte-sleep/byte-sleep-1..8.png
 ART_SCALE, ART_FLOOR = 0.457, 270                  # (on its back, snoring); one round of the snoring, in seconds
 SLEEP_SCALE = 0.40                                 # awake frames: units a pixel, and where the floor is on their canvas
 _art = {}
-# The owner's outfits for Byte (☰ → Byte's outfit, settings key "outfit"): assets/byte-<outfit>/, drawn
+# Byte's outfits (☰ → Byte's outfit, settings key "outfit"): assets/byte-<outfit>/, drawn
 # to swap one for one with the plain drawings. A pose an outfit has no drawing for uses a stand-in from
 # the same outfit (`OUTFIT_STANDIN`; asleep always byte-16), so the outfit never comes off.
 OUTFITS = {"plain": "Plain, with its red scarf", "bear-scarf": "Red bear hood and scarf",
@@ -1009,7 +1010,7 @@ def outfit_name(name):
 
 
 def art(name, dress=None):
-    """One of the owner's drawings of Byte ("byte-5", "byte-sleep-3") as a cairo surface, or None if
+    """One of Byte's drawings ("byte-5", "byte-sleep-3") as a cairo surface, or None if
     the file is missing (then Byte is drawn the old way, `draw_cat`'s archived pencil look). With an
     outfit (`dress`, or the current one), its own drawing, or the plain one if that outfit lacks it."""
     dress = dress or outfit()
@@ -1026,12 +1027,12 @@ def art(name, dress=None):
 
 
 def sleep_frame(n):
-    """Frame n (1..8) of the owner's sleeping sprite sheet (on its back), or None if it's missing."""
+    """Frame n (1..8) of the sleeping sprite sheet (on its back), or None if it's missing."""
     return art(f"byte-sleep-{n}")
 
 
 def art_for(p):
-    """Which of the owner's drawings shows pose `p`, and whether to mirror it: (name, mirrored).
+    """Which of Byte's drawings shows pose `p`, and whether to mirror it: (name, mirrored).
     The walk faces right, the stoop faces left; looking aside turns the look-right frame."""
     facing = p.get("facing", 1)
     if p.get("held"):
@@ -1184,7 +1185,7 @@ def draw_emote(cr, kind, f, x, y, lift=0.0, length=2.4):
 
 
 SCARF_RED, SCARF_FOLD = (0.87, 0.13, 0.16), (0.64, 0.06, 0.11)
-# Where Byte's red scarf sits on each awake drawing, measured from the owner's drawings: the head's
+# Where Byte's red scarf sits on each awake drawing, measured from Byte's drawings: the head's
 # middle (x, y) and radius, in canvas pixels; the turn of the neck in degrees (the scarf's middle swings
 # that way, to the right when positive); how wide the neck is (1: its usual width, from one notch
 # where the head meets a shoulder to the other); which way Byte faces (the knot sits a little to that
@@ -1273,7 +1274,7 @@ def draw_scarf(cr, name, surface, t=0.0):
 
 
 def draw_art(cr, size, p):
-    """Draw Byte from the owner's drawings (`art_for`) in its size × size square (130 units, the floor
+    """Draw Byte from Byte's drawings (`art_for`) in its size × size square (130 units, the floor
     at 125), with the code's own soft floor shadow, hop, wobble, squash, door fade and sparkles.
     Returns False if a drawing is missing."""
     if (p.get("melt", 0) > 0 or p.get("lie", 0) > 0) and not p.get("held"):
@@ -1394,7 +1395,7 @@ def _sparkle(cr, x, y, r):
 
 def draw_cat(cr, size, p):
     """Draw Byte into a size × size square with cairo (130 units; Byte stands about 100 tall with its
-    feet at 125, leaving room above to hop). A soft marshmallow from the owner's ta-da sketch: a small
+    feet at 125, leaving room above to hop). A soft marshmallow from a ta-da sketch: a small
     round head, soft arms from round shoulders right under it, a long skinny torso (narrowest under
     the arms), short legs under a round arch, big eyes and no mouth, in a pencil-like line of varying
     weight (`BYTE_SHAPE`). Its eyes, cheeks, arms and legs show how it feels. Every part is drawn twice (a thick
@@ -1403,7 +1404,7 @@ def draw_cat(cr, size, p):
     flicks one, mouth "o" puts the hands up, mouth "meow" gestures (talking)."""
     import cairo                                      # only called when GTK's cairo bridge is there
 
-    if draw_art(cr, size, p):                         # the owner's drawings (the code below is the
+    if draw_art(cr, size, p):                         # Byte's drawings (the code below is the
         return                                        # archived pencil look, for when they're missing)
     def ellipse(x, y, rx, ry):
         cr.save(); cr.translate(x, y); cr.scale(max(rx, 0.01), max(ry, 0.01)); cr.arc(0, 0, 1, 0, 2 * math.pi)
@@ -1516,7 +1517,7 @@ def draw_cat(cr, size, p):
         cr.translate(65, ny); cr.rotate(nod); cr.translate(-65, -ny)
 
     def body():
-        """One soft shape, traced from the owner's standing sketch: a big head, nearly round (a
+        """One soft shape, traced from a standing sketch: a big head, nearly round (a
         little wider than tall, a full crown, drawn by hand rather than with a compass) with a soft
         pinched curve where it meets the shoulders, no neck, then a pear of a body: narrow under the
         arms, a round hip low down, tucking in again to the legs, with a round scoop between them."""
@@ -2085,6 +2086,18 @@ def short_path(p):
     p = os.path.expanduser(p)
     home = str(Path.home())
     return "~" + p[len(home):] if p == home or p.startswith(home + "/") else p
+
+
+def matches(entry, query):
+    """Whether the search box's `query` finds this entry: every word of it is somewhere in the name, the
+    folder, the type or the command. Capitals don't matter; an empty query finds everything. The
+    home folder counts as ~, so your user name doesn't match every entry, but a word with a / in it is
+    looked for in the whole path too."""
+    kind = str(entry.get("kind") or "claude")
+    hay = "\n".join((entry_name(entry), short_path(str(entry["folder"])), dict(KINDS).get(kind, kind),
+                     str(entry.get("command") or "") if kind == "command" else "")).casefold()
+    path = os.path.expanduser(str(entry["folder"])).casefold()
+    return all(word in hay or ("/" in word and word in path) for word in query.casefold().split())
 
 
 def row_subtitle(entry):
@@ -2910,7 +2923,7 @@ class Cat:
 
     def _rest_kind(self):
         """How it rests asleep, picked each time: on its back, snoring ("sprite"), or curled up on
-        its tummy ("belly"), from the owner's drawings; without them, melted flat or on its side."""
+        its tummy ("belly"), from Byte's drawings; without them, melted flat or on its side."""
         if outfit() != "plain" and art("byte-16"):  # an outfit: only its tummy drawing
             return "belly"
         if all(sleep_frame(n) for n in range(1, 9)) and art("byte-15") and art("byte-16"):
@@ -3011,7 +3024,7 @@ class Cat:
             else not any(a[2] == "stretch" for a in self.anims))     # it talks or blinks; only waking gets it up)
         if p["sleep"]:                                # resting: it settles down over a moment
             anim = Gtk.Settings.get_default().get_property("gtk-enable-animations")
-            if self.rest in ("sprite", "belly"):      # the owner's drawings: on its back, snoring, or
+            if self.rest in ("sprite", "belly"):      # Byte's drawings: on its back, snoring, or
                 s = time.monotonic() - self.slept_at     # on its tummy, breathing (z z z every other breath)
                 p["sprite"] = (f"byte-sleep-{snore_frame(s, anim)}" if self.rest == "sprite"
                                else "byte-16" if not anim or int(s / 1.8) % 2 == 0 else "byte-15")
@@ -3354,6 +3367,18 @@ class Window(Adw.ApplicationWindow):
         self.banner = Adw.Banner(button_label="Got it", revealed=False, use_markup=False)   # a file that couldn't be read
         self.banner.connect("button-clicked", lambda b: b.set_revealed(False))
         tv.add_top_bar(self.banner)
+        # The search box stays above the list while it scrolls. It only hides rows: the list, the ticks
+        # and the row numbers stay as they are.
+        self.query = ""
+        self.search = Gtk.SearchEntry(placeholder_text="Search your terminals", hexpand=True, search_delay=80,
+                                      tooltip_text="Find a terminal by name, folder, type or command (Ctrl+F). "
+                                                   "Enter opens it when only one is left; Escape clears.")
+        self.search.connect("search-changed", lambda *_: self._filter())
+        self.search.connect("activate", self._search_enter)
+        self.search.connect("stop-search", lambda *_: self._clear_search())
+        self.search_bar = Adw.Clamp(child=self.search, maximum_size=576, margin_start=12, margin_end=12,
+                                    margin_top=6, margin_bottom=6)
+        tv.add_top_bar(self.search_bar)
         # The app is drawn on a card; around it the window can have a see-through border that Byte steps
         # out into (☰ → Byte can leave the window). Clicks on the empty border go to what's behind.
         self.card = Gtk.Box(css_classes=["tl-card"], overflow=Gtk.Overflow.HIDDEN)
@@ -3414,6 +3439,14 @@ class Window(Adw.ApplicationWindow):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=180)
         self.stack.add_named(self.page, "list")
         self.stack.add_named(self.empty, "empty")
+        self.nomatch = Adw.StatusPage(icon_name="system-search-symbolic", title="No matches",
+                                      description="Nothing in your list has all of those words in its name, "
+                                                  "folder, type or command.")
+        clear_btn = Gtk.Button(label="Clear the search", halign=Gtk.Align.CENTER, css_classes=["pill"],
+                               tooltip_text="Show the whole list again (Escape)")
+        clear_btn.connect("clicked", lambda *_: self._clear_search())
+        self.nomatch.set_child(clear_btn)
+        self.stack.add_named(self.nomatch, "nomatch")
         tv.set_content(self.stack)
         self.toasts.set_child(self.stage)
         self.set_content(self.toasts)
@@ -3435,6 +3468,7 @@ class Window(Adw.ApplicationWindow):
         keys = Gtk.ShortcutController(scope=Gtk.ShortcutScope.GLOBAL)
         for trig, cb in (("<Control>n", lambda *_: self._edit(None) or True),
                          ("<Control>o", lambda *_: self._open_folder(None) or True),
+                         ("<Control>f", lambda *_: self._find() or True),
                          ("<Control>Return", lambda *_: self._open_many() or True),
                          ("<Control><Shift>Return", lambda *_: self._open_many(favorites=True) or True)):
             keys.add_shortcut(Gtk.Shortcut(trigger=Gtk.ShortcutTrigger.parse_string(trig),
@@ -3585,7 +3619,7 @@ class Window(Adw.ApplicationWindow):
 
     def _list_box(self):
         """Where the list is on the window, as (x, y, width, height), for Byte's margin spots."""
-        boxes = [g.compute_bounds(self.stage) for g in self.groups]
+        boxes = [g.compute_bounds(self.stage) for g in self.groups if g.get_visible()]
         boxes = [b for ok, b in boxes if ok]
         if not boxes:
             return None
@@ -3601,7 +3635,7 @@ class Window(Adw.ApplicationWindow):
 
         def go():
             i = self._index(entry)              # looked up now: the list may have changed meanwhile
-            if i is not None and i < len(self.rows):
+            if i is not None and i < len(self.rows) and self.rows[i].get_visible():
                 self.cat.visit(self.rows[i])
             return False
         # wait until GTK has laid the rebuilt list out (an idle callback comes too early after a drag,
@@ -3626,7 +3660,6 @@ class Window(Adw.ApplicationWindow):
         n = len(self.sessions)
         nfav = sum(1 for s in self.sessions if s.get("star"))
         self.favs_act.set_enabled(bool(nfav))
-        self.title.set_subtitle(f"{n} terminal{'s' if n != 1 else ''}" if n else "")
         fav_group = Adw.PreferencesGroup(
             title="★ Favorites",
             description="Starred terminals stay up here. Open them all with Open favorites in the ▾ menu "
@@ -3639,6 +3672,7 @@ class Window(Adw.ApplicationWindow):
                                      tooltip_text="Tick every terminal (or clear the ticks)")
         self.select_btn.connect("clicked", self._toggle_all)
         (fav_group if nfav else self.group).set_header_suffix(self.select_btn)
+        self._select_in = fav_group if nfav else self.group
 
         for i, s in enumerate(self.sessions):
             kind = s.get("kind", "claude")
@@ -3712,11 +3746,56 @@ class Window(Adw.ApplicationWindow):
             self.groups.append(self.group)
         for g in self.groups:
             self.page.add(g)
-        self.stack.set_visible_child_name("list" if n else "empty")
-        self.open_btn.set_sensitive(bool(n))
-        self._update_open_label()
+        self.search_bar.set_visible(n > 1)
+        if n < 2 and self.search.get_text():
+            self.search.set_text("")
+        self._filter()
         if len({s.get("kind", "claude") for s in self.sessions}) >= 3:
             GLib.idle_add(lambda: self._award("polyglot") and False)
+
+    # ---------- searching ----------
+    def _shown(self):
+        """The positions of the entries the search box lets through (all of them when it's empty)."""
+        return [i for i, s in enumerate(self.sessions) if matches(s, self.query)]
+
+    def _filter(self):
+        """Show only the rows that match the search box, and hide a group with nothing to show."""
+        before, self.query = self.query, " ".join(self.search.get_text().split())
+        shown, n = set(self._shown()), len(self.sessions)
+        for i, row in enumerate(self.rows):
+            row.set_visible(i in shown)
+        seen = []
+        for g, starred in ((g, g is not self.group) for g in self.groups):
+            g.set_visible(any(bool(self.sessions[i].get("star")) == starred for i in shown))
+            if g.get_visible():
+                seen.append(g)
+        if seen and seen[0] is not self._select_in:      # Select all sits on the first group you can see
+            self._select_in.set_header_suffix(None)
+            seen[0].set_header_suffix(self.select_btn)
+            self._select_in = seen[0]
+        self.stack.set_visible_child_name("empty" if not n else "list" if shown else "nomatch")
+        count = f"{n} terminal{'s' if n != 1 else ''}" if n else ""
+        self.title.set_subtitle(f"{len(shown)} of {count}" if self.query else count)
+        self._update_open_label()
+        if self.query != before:
+            self.cat.on_scroll()                          # the row Byte sat beside may be gone: it moves
+
+    def _find(self):
+        """Ctrl+F: to the search box, with what's in it selected."""
+        if self.search_bar.get_visible():
+            self.search.grab_focus()
+            self.search.select_region(0, -1)
+
+    def _clear_search(self):
+        self.search.set_text("")
+        self._filter()                                    # now, not after the box's short typing delay
+
+    def _search_enter(self, _entry):
+        """Enter in the search box opens the entry when it's the only one left."""
+        self._filter()                                    # Enter may come within the typing delay
+        shown = self._shown()
+        if self.query and len(shown) == 1 and self.play_btns[shown[0]].get_sensitive():
+            self._launch(shown[0])
 
     def _animate(self, widget, css_class, ms):
         """Play one of the small CSS animations on a widget (skipped when the desktop turns animations off)."""
@@ -4041,7 +4120,7 @@ class Window(Adw.ApplicationWindow):
             (self.cat.start if on else self.cat.stop)()
 
     def _outfit_changed(self, act, value):
-        """☰ → Byte's outfit: dress Byte in another of the owner's outfits; it shows it off."""
+        """☰ → Byte's outfit: dress Byte in another of Byte's outfits; it shows it off."""
         name = value.get_string()
         if name not in OUTFITS or name == outfit():
             return
@@ -4234,9 +4313,10 @@ class Window(Adw.ApplicationWindow):
                         [("Open them", self._open_many)])
 
     def _toggle_all(self, _btn):
-        on = len(self.checked) < len(self.sessions)
-        for t in self.ticks:
-            t.set_active(on)
+        shown = self._shown()                             # while searching, only the rows you can see
+        on = not self.checked.issuperset(shown)
+        for i in shown:
+            self.ticks[i].set_active(on)
 
     def _mode_row_changed(self, row, _pspec):
         key = MODE_ROWS[row.get_selected()][0]
@@ -4259,15 +4339,19 @@ class Window(Adw.ApplicationWindow):
         self._update_open_label()
 
     def _update_open_label(self):
-        n = len(self.checked)
-        _l, some, every = MODES[self.mode]
-        self.open_btn.set_label(some.format(n=n) if n else every)
+        n, shown = len(self.checked), self._shown()
+        _l, some, every = MODES[self.mode]           # searching, nothing ticked: the ones shown (maybe none;
+        self.open_btn.set_label(some.format(n=n or len(shown)) if n or self.query else every)
+        self.open_btn.set_sensitive(bool(self.sessions))   # its ▾ menu still has Open favorites)
         help_ = dict((m[0], m[2]) for m in MODE_ROWS)[self.mode]
         self.mode_row.set_subtitle(help_)
-        target = f"the {n} ticked" if n else "every terminal in the list"
+        target = f"the {n} ticked" if n else f"the {len(shown)} your search found" if self.query else "every terminal in the list"
+        hidden = len(self.checked.difference(shown))
+        if hidden:
+            target += f" ({hidden} hidden by your search)"
         self.open_btn.set_tooltip_text(f"Open {target}  (Ctrl+Enter)\n{help_}")
         if getattr(self, "select_btn", None):
-            self.select_btn.set_label("Clear" if n and n == len(self.sessions) else "Select all")
+            self.select_btn.set_label("Clear" if n and self.checked.issuperset(shown) else "Select all")
         self._mark_open()
 
     def _mark_open(self):
@@ -4367,15 +4451,19 @@ class Window(Adw.ApplicationWindow):
             self._toast(f"Added {entry['name']} to the list")
 
     def _open_many(self, favorites=False):
-        """Open the ticked entries (nothing ticked: all of them), or with favorites=True the starred ones."""
+        """Open the ticked entries (nothing ticked: all of them, or while searching the
+        ones shown), or with favorites=True the starred ones, whatever the search."""
         if favorites:
             picked = [s for s in self.sessions if s.get("star")]
             if not picked:
                 self._toast("No favorites yet: ☆ on a row adds one")
                 return
         else:
-            picked = [self.sessions[i] for i in sorted(self.checked)] or list(self.sessions)
+            self._filter()                                # Ctrl+Enter may come within the search's typing delay
+            picked = [self.sessions[i] for i in sorted(self.checked) or self._shown()]
         if not picked:
+            if self.query:
+                self._toast("Nothing to open: the search found nothing")
             return
         switched = []
         if self.mode == "kitty":
@@ -4417,15 +4505,19 @@ class Window(Adw.ApplicationWindow):
                 self.sessions[i] = entry
                 ticked = [entry if t is old else t for t in ticked]
             save_sessions(self.sessions)
+            if not matches(entry, " ".join(self.search.get_text().split())):
+                self.search.set_text("")                  # so what you just saved is in view
             self._rebuild_keeping(ticked)
             self._say("nod", f"Saved {entry['name']}.")   # the cat says it (a toast would cover its line)
         EditDialog(self, None if i is None else self.sessions[i], on_save).present()
 
     def _move(self, i, d):
-        j = i + d
+        shown, j = self._shown(), i + d
+        while 0 <= j < len(self.sessions) and j not in shown:   # while searching, past the hidden rows
+            j += d
         if 0 <= j < len(self.sessions) and bool(self.sessions[i].get("star")) == bool(self.sessions[j].get("star")):
             ticked = self._ticked()
-            self.sessions[i], self.sessions[j] = self.sessions[j], self.sessions[i]
+            self.sessions.insert(j, self.sessions.pop(i))
             save_sessions(self.sessions)
             self._rebuild_keeping(ticked)
 

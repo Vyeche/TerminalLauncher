@@ -55,6 +55,10 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   `--dry-run`, which only prints `would press …`).
 - **Favorites stay first** in `sessions.json` and on screen (`favorites_first`). Starring moves an
   entry to the end of Favorites; dropping a row on a favorite stars it, among the rest unstars it.
+- **The search box only hides rows** (`matches`, `_filter`, `_shown`): the list, the row numbers and the
+  ticks stay as they are, and it's never saved. It never looks at session IDs. While searching, nothing
+  acts on rows you can't see unless they're ticked: with nothing ticked, the top button opens the ones shown.
+  The one exception is Open favorites, which always opens every favorite (`_open_many(favorites=True)`).
 - **Sounds, animations and tips stay subtle.** Sounds are made in code (`SOUNDS`, peak `SOUND_PEAK`),
   short and quiet, never with `--dry-run`, and off with ☰ → Sounds or the desktop's event-sounds
   switch. Animations are CSS in `APP_CSS` and skipped when the desktop turns animations off. A tip
@@ -69,7 +73,7 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   It leaves and comes back by its little door (`_door_begin`, `draw_door`, `door_area` under Byte;
   `gone` while it's out, so it takes no clicks); with animations off, no door. Asleep it rests
   (`rest`, picked each time: "sprite", on its back and snoring, frame from `snore_frame`; or "belly",
-  curled on its tummy, breathing; both from the owner's drawings, redrawn by a slow `snore` timer;
+  curled on its tummy, breathing; both from Byte's pictures, redrawn by a slow `snore` timer;
   silent; "melt" or "lie" only if the drawings are missing) and stretches on waking; a poke wakes
   it, at night too; pose keys `reach`, `scratch`, `snuggle`, `lie`, `melt`, `sprite`, `alpha`, `shrink`. New looks go
   to the owner as a sprite sheet first.
@@ -90,7 +94,8 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   `look_y` in screen directions); walking, being carried and the `look` move win, and the frame timer
   stops once the eyes settle.
 - **Byte** (`Cat`, `draw_cat`, `CAT_*`, `BADGES`; the code still says "cat", and the settings key is
-  `cat`, so nothing needs migrating) **is drawn from the owner's own pictures**: two sprite sheets cut
+  `cat`, so nothing needs migrating) **is drawn from pictures the owner supplies** (vibe-coded with AI, based on a drawing the owner's
+  girlfriend made; never write that the owner drew Byte, and name no one): two sprite sheets cut
   into PNGs, `assets/byte/byte-1..16.png` (awake: stand, look aside, a tilt, wave; four walking steps;
   a jump, arms out, ta-da, a stoop; sitting, sitting drowsy, two lying asleep on its tummy) and
   `assets/byte-sleep/byte-sleep-1..8.png` (asleep on its back, snoring). `art_for` picks the drawing
@@ -101,7 +106,7 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   (`sky`), kicks a pebble (`kick`) or gets a bit nervous (`nervous`, glancing about with a sweat drop).
   While it says something, a symbol pops up by its head (`emote_for`, `draw_emote`, `EMOTES`: ! ? a
   heart, a note, a sweat drop, dots, a light bulb for tips, an anger mark; no balloon, a thin white
-  edge); ta-da and angry are the owner's own drawings `byte-tada.png` and `byte-angry.png` (arms out and up; angry has small white eyes cut flat by frowning brows and its anger mark drawn in, so the anger symbol isn't drawn again) (no mouth, no rosy cheeks: the owner's call); the symbols sit up and to the right of its head, clear of it (`EMOTE_AT`, the owner's call), and each springs in and moves its own way while it shows (a hop for !, a tilt for ?, a beat for the heart and anger mark, a drip, dots one by one, a bulb lighting up, a floating note; the feel of old game emotes, never their art). Change or add drawings only
+  edge); ta-da and angry are drawings of their own, `byte-tada.png` and `byte-angry.png` (arms out and up; angry has small white eyes cut flat by frowning brows and its anger mark drawn in, so the anger symbol isn't drawn again) (no mouth, no rosy cheeks: the owner's call); the symbols sit up and to the right of its head, clear of it (`EMOTE_AT`, the owner's call), and each springs in and moves its own way while it shows (a hop for !, a tilt for ?, a beat for the heart and anger mark, a drip, dots one by one, a bulb lighting up, a floating note; the feel of old game emotes, never their art). Change or add drawings only
   from the owner's sheets. Byte wears a red scarf while awake (the owner's idea; `draw_scarf`,
   `SCARF`: per drawing, the head's middle and radius as measured, the neck's turn, its width, the way
   Byte faces, the sides with an arm up, and where the head's two bottom lines stop): it wraps the neck
@@ -113,13 +118,13 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   knot in the middle (a little to the side Byte faces); where its body leans or sits turned, their tips
   hang a little that way (`SCARF_HANG`). Asleep, no scarf (the owner's call). Every awake drawing needs a `SCARF` entry
   (`check.sh` checks). **Outfits** (☰ → Byte's outfit, settings key `outfit`, `OUTFITS`, `set_outfit`,
-  `outfit_name`): the owner's own drawings, shared with the Mumbles app, in `assets/byte-bear-scarf/` and
+  `outfit_name`): supplied by the owner, shared with the Mumbles app, in `assets/byte-bear-scarf/` and
   `assets/byte-bear-bow/`, each drawn to swap one for one with its plain drawing; plain stays the
   default. An outfit has no code-drawn scarf, naps only on its tummy (`byte-16`), and a pose it has no
   drawing for uses a stand-in from the same outfit (`OUTFIT_STANDIN`), never the plain one (`check.sh`
   checks, and that the ears fit). Archived (drawn by `draw_cat` only if a PNG is missing): the earlier vector
-  look, a soft marshmallow buddy polished from the owner's "ta-da!" sketch
-  and traced from the owner's standing sketch (a soft hand-drawn dome of a head, a little wider than
+  look, a soft marshmallow buddy polished from a "ta-da!" sketch
+  and traced from a standing sketch (a soft hand-drawn dome of a head, a little wider than
   tall, pinching softly into sloping shoulders that end in little mitten arms; a soft pear of a torso,
   still the longest part; a round scoop cut out of the bottom making two short legs with soft points
   turned inward; one closed line, heavier down the sides (most on the right), lighter over the head and

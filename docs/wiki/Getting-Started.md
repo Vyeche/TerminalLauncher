@@ -94,6 +94,19 @@ Open **⋮ → Edit…** on a row and turn on **Start when I log in**. The row's
 *starts at login*. Next time you log in, the marked rows open by themselves, the way **Open in** is
 set. More: [Start at login](Start-At-Login).
 
+## Searching the list
+The box above the list filters it as you type. It shows once you have two or more terminals.
+
+- **Ctrl+F** jumps to it, and **Escape** clears it.
+- It looks in the name, the folder, the type (such as "Claude Code") and the command. Capital
+  letters don't matter, and with several words an entry must have all of them, in any order.
+- **Enter** opens the terminal when only one is left.
+- With nothing ticked, the button at the top opens only the ones shown, not the whole list.
+- Ticks stay while you search for something else, so you can search, tick, search again, tick, and
+  open them together. **Select all** ticks only the ones shown.
+- **Open favorites** opens all your favorites, whatever you searched for.
+- The search isn't saved: the launcher always starts with the whole list.
+
 ## More to try
 **A one-off shell:** **Folder…** (or **Ctrl+O**) opens a terminal in any folder right away without
 adding it to the list. The message that follows has a **Keep in list** button if you change your
@@ -112,6 +125,7 @@ mind.
 
 | Key | Does |
 | --- | --- |
+| Ctrl+F | Search the list (Escape clears it) |
 | Ctrl+N | Add a terminal |
 | Ctrl+O | Folder…: open a terminal in any folder |
 | Ctrl+Enter | the button at the top: open the ticked rows, or all |
