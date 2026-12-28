@@ -1,0 +1,285 @@
+/// tl-mcp: an MCP server over stdio for Terminal Launcher.
+///
+/// Reads one JSON-RPC 2.0 message per line on stdin and writes one reply per line on stdout;
+/// logs go to stderr. Its two tools run the app's own command line:
+///   list_entries  python3 APP --list --json
+///   open_entry    python3 APP --open=NAME [--dry-run]
+/// The name is one argument (no shell), so spaces and quotes in it are safe.
+///
+///   tl-mcp /path/to/terminal-launcher.py
+namespace tl_mcp
+
+const VERSION: str = "0.1.0"
+const DEFAULT_PROTOCOL: str = "2025-06-18"
+/// A line longer than this is dropped with a parse error instead of growing the buffer forever.
+const MAX_LINE: u64 = 4_194_304
+/// The app answers in well under a second; this only stops a stuck run from hanging the server.
+const RUN_TIMEOUT_NS: u64 = 60_000_000_000
+
+const TOOLS: str = r#"{"tools":[{"name":"list_entries","description":"List the entries saved in Terminal Launcher: each one's name, kind (claude, codex, omp, terminal, command, ...), whether it is a favorite and whether it starts at login. Whole folders and session IDs are never shown (an entry without a name goes by the last part of its folder).","inputSchema":{"type":"object","properties":{},"additionalProperties":false}},{"name":"open_entry","description":"Open the one saved entry with this name (case and outer spaces don't matter), the way Terminal Launcher is set to open: kitty tabs, one terminal window, or separate windows. Use list_entries first to see the names. With dry_run true it only says what would start (the command line, with its folder and any session ID).","inputSchema":{"type":"object","properties":{"name":{"type":"string","description":"The entry's name, as list_entries shows it."},"dry_run":{"type":"boolean","description":"Only say what would start; open nothing.","default":false}},"required":["name"],"additionalProperties":false}}]}"#
+
+/// What to do with one line from the client.
+pub enum Step {
+    /// A notification, or a blank line: no reply.
+    Quiet
+    /// Write this reply line.
+    Reply(str)
+    /// Run the app with `args` (after its path), then answer request `id` with `finish`.
+    Run { id: str, args: Vec<str>, both: bool }
+}
+
+/// A JSON-RPC result reply; `id` and `result` are JSON text already.
+pub fn result_reply(id: str, result: str) -> str {
+    "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}"
+}
+
+/// A JSON-RPC error reply; `id` is JSON text already ("null" when it couldn't be read).
+pub fn error_reply(id: str, code: i64, message: str) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":")
+    out.push_i64(code)
+    out.push_str(",\"message\":")
+    std.json.push_str(mut out, message)
+    out.push_str("}}")
+    out.into_str_lossy()
+}
+
+/// A tools/call result: one text item, and isError when the tool failed.
+pub fn tool_reply(id: str, text: str, is_error: bool) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"content\":[{\"type\":\"text\",\"text\":")
+    std.json.push_str(mut out, text)
+    out.push_str("}],\"isError\":")
+    out.push_str(if is_error { "true" } else { "false" })
+    out.push_str("}")
+    result_reply(id, out.into_str_lossy())
+}
+
+/// Decide what one line from the client asks for. Pure: no I/O, so tests cover every shape.
+pub fn route(line: str) -> Step {
+    if line.trim().is_empty() {
+        return .Quiet
+    }
+    let msg = std.json.Value.parse(line) catch {
+        std.json.Bad { .. } => return .Reply(error_reply("null", -32700, "Parse error")),
+    }
+    if !msg.is_object() {
+        return .Reply(error_reply("null", -32600, "Invalid Request"))
+    }
+    // No id: a notification (such as notifications/initialized), which gets no reply.
+    let .Some(id_value) = msg.get_view("id") else {
+        return .Quiet
+    }
+    let id = id_value.encode()
+    let method = match msg.get_view("method") {
+        .Some(m) => m.as_str() ?? "",
+        .None => "",
+    }
+    if method == "initialize" {
+        return .Reply(initialize_reply(id, msg))
+    }
+    if method == "ping" {
+        return .Reply(result_reply(id, "{}"))
+    }
+    if method == "tools/list" {
+        return .Reply(result_reply(id, TOOLS))
+    }
+    if method == "tools/call" {
+        return call_tool(move id, msg)
+    }
+    .Reply(error_reply(id, -32601, "Method not found: $method"))
+}
+
+/// The client's protocol version (echoed back) or ours, and what this server offers.
+priv fn initialize_reply(id: str, msg: std.json.Value) -> str {
+    let version = DEFAULT_PROTOCOL.clone()
+    if msg.get_view("params") is .Some(params) {
+        if params.get_view("protocolVersion") is .Some(v) {
+            if v.as_str() is .Some(s) {
+                version = s
+            }
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    out.push_str("{\"protocolVersion\":")
+    std.json.push_str(mut out, version)
+    out.push_str(",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"terminal-launcher\",\"version\":\"$VERSION\"}}")
+    result_reply(id, out.into_str_lossy())
+}
+
+/// tools/call: check the arguments, then say how to run the app (or why not, as a tool error).
+priv fn call_tool(move id: str, msg: std.json.Value) -> Step {
+    let .Some(params) = msg.get_view("params") else {
+        return .Reply(error_reply(id, -32602, "tools/call needs params"))
+    }
+    let name = match params.get_view("name") {
+        .Some(n) => n.as_str() ?? "",
+        .None => "",
+    }
+    let has_args = false
+    let entry: Option<str> = .None
+    let dry_run: Option<bool> = .Some(false)
+    // How many of the arguments are ones open_entry knows; any other (or one given twice) is refused.
+    let known: u64 = 0
+    let given: u64 = 0
+    if params.get_view("arguments") is .Some(args) {
+        has_args = args.is_object()
+        given = args.len()
+        if args.get_view("name") is .Some(n) {
+            entry = n.as_str()
+            known += 1
+        }
+        if args.get_view("dry_run") is .Some(d) {
+            dry_run = d.as_bool()
+            known += 1
+        }
+    }
+    if name == "list_entries" {
+        return .Run { id, args: ["--list", "--json"], both: false }
+    }
+    if name != "open_entry" {
+        return .Reply(tool_reply(id, "Unknown tool: $name. This server has list_entries and open_entry.", true))
+    }
+    if !has_args {
+        return .Reply(tool_reply(id, "open_entry needs arguments: {\"name\": \"...\"}", true))
+    }
+    // A misspelled dry_run ("dryRun": true) must never be dropped: that would open for real.
+    if given != known {
+        return .Reply(tool_reply(id, "open_entry takes only name and dry_run.", true))
+    }
+    let .Some(entry_name) = entry else {
+        return .Reply(tool_reply(id, "open_entry needs the entry's name as a string.", true))
+    }
+    if entry_name.trim().is_empty() {
+        return .Reply(tool_reply(id, "open_entry needs the entry's name as a string.", true))
+    }
+    // A dry_run that isn't true or false is refused rather than read as false (which would open).
+    let .Some(dry) = dry_run else {
+        return .Reply(tool_reply(id, "dry_run must be true or false.", true))
+    }
+    // --open=NAME keeps the name one argument the app never reads as an option of its own.
+    let args: Vec<str> = ["--open=$entry_name"]
+    if dry {
+        args.push("--dry-run")
+    }
+    .Run { id, args, both: true }
+}
+
+/// Turn the app's exit code (`.None` when it didn't exit normally) and output into the reply.
+/// list_entries returns stdout alone when it worked; otherwise stderr comes along too.
+pub fn finish(id: str, code: Option<u8>, stdout: str, stderr: str, both: bool) -> str {
+    let ok = code == .Some(0)
+    let text = stdout.trim()
+    if both || !ok {
+        let err = stderr.trim()
+        if !err.is_empty() {
+            text = if text.is_empty() { err } else { "$text\n$err" }
+        }
+    }
+    if !ok && text.is_empty() {
+        text = match code {
+            .Some(c) => "Terminal Launcher exited with $c and said nothing.",
+            .None => "Terminal Launcher didn't finish (stopped or timed out).",
+        }
+    }
+    if ok && text.is_empty() {
+        text = "Done: Terminal Launcher opened it (or switched to its tab, if it was already open in kitty)."
+    }
+    tool_reply(id, text, !ok)
+}
+
+/// Why the app's run gave no result. A run that timed out isn't stopped, so say it may still finish.
+pub fn run_failure(app: str, kind: std.sys.IoKind) -> str {
+    match kind {
+        .TimedOut => "Terminal Launcher didn't answer in 60 seconds. It may still be running, so check before trying again.",
+        _ => "Couldn't run python3 $app: $kind",
+    }
+}
+
+/// Run `python3 APP ARGS...` and answer with its output.
+priv fn run_app(app: str, id: str, args: Vec<str>, both: bool) -> str needs { std.sys.Process } {
+    let cmd = std.sys.command("python3")
+    std.sys.arg(mut cmd, app)
+    for a in args {
+        std.sys.arg(mut cmd, a)
+    }
+    std.sys.timeout(mut cmd, RUN_TIMEOUT_NS)
+    let out = std.sys.Process.run_status(cmd) catch {
+        std.sys.IoError { kind, .. } => return tool_reply(id, run_failure(app, kind), true),
+    }
+    let code: Option<u8> = match out.status {
+        .Code(c) => .Some(c),
+        _ => .None,
+    }
+    finish(id, if out.timed_out { .None } else { code }, out.stdout, out.stderr, both)
+}
+
+/// Answer one line: write the reply, if any, followed by a newline.
+priv fn answer(app: str, line: str) needs { std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let reply = match route(line) {
+        .Quiet => return,
+        .Reply(r) => r,
+        .Run { id, args, both } => run_app(app, id, args, both),
+    }
+    let out = std.bytes.Bytes.from_vec(std.bytes.of_str(reply))
+    out.push_byte('\n')
+    std.sys.Stdio.write_out_no_sigpipe(out.view_of())?
+}
+
+/// Read stdin to the end, answering each complete line; a last line without a newline counts too.
+/// A line longer than MAX_LINE gets one parse error, and the rest of it, up to its newline, is dropped.
+priv fn serve(app: str) needs { std.sys.Stdio, std.sys.Process } fails { std.sys.IoError } {
+    let buf = std.bytes.Bytes.new()
+    let skipping = false
+    loop {
+        let n = std.sys.Stdio.read_in(mut buf)?
+        let start: u64 = 0
+        let i: u64 = 0
+        while i < buf.len() {
+            if buf.byte(i) == '\n' {
+                if skipping {
+                    skipping = false
+                } else {
+                    let line = buf.to_str_range(start, i) ?? "\u{fffd}"
+                    answer(app, line)?
+                }
+                start = i + 1
+            }
+            i += 1
+        }
+        buf.consume(start)
+        if n == 0 {
+            if !buf.is_empty() && !skipping {
+                let line = buf.to_str() ?? "\u{fffd}"
+                answer(app, line)?
+            }
+            break
+        }
+        if skipping {
+            buf.clear()
+        } else if buf.len() > MAX_LINE {
+            answer(app, "\u{fffd}")?
+            skipping = true
+            buf.clear()
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Process } {
+    let argv = std.os.args()
+    if argv.len() == 0 {
+        std.sys.Stdio.eprintln("usage: tl-mcp /path/to/terminal-launcher.py")
+        return 2
+    }
+    let app = argv[0].clone()
+    std.sys.Stdio.eprintln("tl-mcp $VERSION: serving $app on stdio")
+    try {
+        serve(app)?
+        0
+    } catch {
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln("tl-mcp: $path: $kind")
+            1
+        }
+    }
+}

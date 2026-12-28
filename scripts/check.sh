@@ -58,6 +58,142 @@ done
 grep -q "kitty" <<< "$(echo '{"open_mode": "kitty"}' > "$CFG/settings.json"; python3 "$APP" --autostart --dry-run 2>&1)" \
   && ok "kitty mode names kitty" || bad "kitty mode doesn't name kitty"
 check "--all --dry-run exits 0" python3 "$APP" --all --dry-run
+# --list and --open NAME: one entry by name (what agents and scripts use), never folders or IDs
+echo '{"open_mode": "windows"}' > "$CFG/settings.json"
+out="$(python3 "$APP" --list)"
+[ "$(head -1 <<< "$out")" = "$(printf 'Agent\tomp')" ] && [ "$(wc -l <<< "$out")" = 6 ] \
+  && ! grep -qF -e "$P" -e 0a1b2c3d <<< "$out" && ok "--list: names and kinds, no folders or IDs" || bad "--list: $out"
+python3 "$APP" --list --json | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r[2] == {"name": "Resume", "kind": "claude", "favorite": False, "autostart": True}, r' \
+  && ok "--list --json" || bad "--list --json"
+out="$(python3 "$APP" --open " resume " --dry-run 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -qF "claude --resume 0a1b2c3d --name Resume" <<< "$out" && ! grep -q "omp;" <<< "$out" \
+  && ok "--open NAME opens just that entry (case and spaces ignored)" || bad "--open NAME (rc=$rc): $out"
+out="$(python3 "$APP" --dry-run --open=Monitor 2>&1)"; grep -q "htop;" <<< "$out" && ok "--open=NAME" || bad "--open=NAME: $out"
+out="$(python3 "$APP" --open Nobody --dry-run 2>&1)"; rc=$?
+[ $rc = 2 ] && grep -q "No entry called 'Nobody'. Saved entries: 'Agent'" <<< "$out" && ok "--open with an unknown name says so (exit 2)" || bad "--open unknown (rc=$rc)"
+out="$(python3 "$APP" --open --help --dry-run 2>&1)"; rc=$?
+[ $rc = 2 ] && grep -q "No entry called '--help'" <<< "$out" && ok "--open --help: a name, not the help" || bad "--open --help (rc=$rc): $out"
+out="$(python3 "$APP" --open 2>&1)"; rc=$?
+[ $rc = 2 ] && grep -q "needs the name" <<< "$out" && ok "--open without a name says so (exit 2)" || bad "--open alone (rc=$rc)"
+# A hand-edited list (no name, a number or null for a name or kind) and the edges around it, in a
+# config folder of their own so the list above stays as it is.
+ODD="$T/odd"; mkdir -p "$ODD/terminal-launcher"; echo '{"open_mode": "windows"}' > "$ODD/terminal-launcher/settings.json"
+cat > "$ODD/terminal-launcher/sessions.json" <<EOF
+[{"folder": "$P", "kind": "command", "command": "htop"},
+ {"name": 5, "folder": "$P", "kind": null},
+ {"name": "Caf\u00e9 \ud83d\ude00", "folder": "$P", "kind": "terminal", "star": true},
+ {"name": "two\tparts\nhere", "folder": "$P", "kind": "command", "command": "echo parts"}]
+EOF
+odd() { XDG_CONFIG_HOME="$ODD" python3 "$APP" "$@"; }
+out="$(odd --list 2>&1)"; rc=$?
+[ $rc = 0 ] && [ "$(sed -n 1p <<< "$out")" = "$(printf 'web site\tcommand')" ] && [ "$(sed -n 2p <<< "$out")" = "$(printf '5\tclaude')" ] \
+  && [ "$(sed -n 4p <<< "$out")" = "$(printf 'two parts here\tcommand')" ] && [ "$(wc -l <<< "$out")" = 4 ] \
+  && ok "--list: an entry without a name goes by its folder's last part; a number, a tab or a line break in a name still gives one line each" || bad "--list, odd list (rc=$rc): $out"
+for mode in kitty tabs windows; do
+  echo "{\"open_mode\": \"$mode\"}" > "$ODD/terminal-launcher/settings.json"
+  out="$(odd --open 5 --dry-run 2>&1)"; rc=$?; out2="$(odd --open "Two  parts here" --dry-run 2>&1)"; rc2=$?
+  [ $rc = 0 ] && grep -q "claude" <<< "$out" && ! grep -q Traceback <<< "$out" && [ $rc2 = 0 ] && grep -q "echo parts" <<< "$out2" \
+    && ok "$mode: --open opens an entry whose name is a number, and one with a tab and a line break in its name" || bad "$mode: --open, odd names (rc=$rc, $rc2): $out | $out2"
+done
+out="$(odd --open "WEB SITE" --dry-run 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -q "htop;" <<< "$out" && ok "--open finds an entry without a name by its folder's last part" || bad "--open, nameless entry (rc=$rc): $out"
+# Two entries whose names differ only in capitals: the exact spelling picks one, another spelling none
+TW="$T/twins"; mkdir -p "$TW/terminal-launcher"; echo '{"open_mode": "windows"}' > "$TW/terminal-launcher/settings.json"
+cat > "$TW/terminal-launcher/sessions.json" <<EOF
+[{"name": "docs", "folder": "$P", "kind": "command", "command": "echo lower"},
+ {"name": "Docs", "folder": "$P", "kind": "command", "command": "echo upper"}]
+EOF
+out="$(XDG_CONFIG_HOME="$TW" python3 "$APP" --open Docs --dry-run 2>&1)"; rc=$?
+out2="$(XDG_CONFIG_HOME="$TW" python3 "$APP" --open DOCS --dry-run 2>&1)"; rc2=$?
+[ $rc = 0 ] && grep -q "echo upper" <<< "$out" && ! grep -q "echo lower" <<< "$out" && [ $rc2 = 2 ] && grep -q "2 entries are called 'DOCS'" <<< "$out2" \
+  && ok "--open: of two names that differ in capitals, the exact one opens; another spelling opens neither (exit 2)" || bad "--open twins (rc=$rc, $rc2): $out | $out2"
+for a in "--open=" "--open=  "; do
+  out="$(odd "$a" --dry-run 2>&1)"; rc=$?
+  [ $rc = 2 ] && grep -q "needs the name" <<< "$out" && ! grep -q "would start" <<< "$out" \
+    && ok "'$a' (a blank name) opens nothing (exit 2)" || bad "'$a' (rc=$rc): $out"
+done
+out="$(odd --json --all --dry-run 2>&1)"; rc=$?
+[ $rc = 2 ] && grep -q "goes with --list" <<< "$out" && ! grep -q "would start" <<< "$out" \
+  && ok "--json without --list is refused (exit 2)" || bad "--json without --list (rc=$rc): $out"
+# Output that isn't UTF-8 (PYTHONIOENCODING stands in for an old locale): escaped, never a crash
+out="$(PYTHONIOENCODING=latin-1 python3 "$APP" --help 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -q -- "--list" <<< "$out" && ok "--help prints where ★ can't be encoded" || bad "--help, latin-1 (rc=$rc)"
+PYTHONIOENCODING=latin-1 odd --list > /dev/null 2>&1 && ok "--list prints where a name can't be encoded" || bad "--list, latin-1"
+PYTHONIOENCODING=ascii odd --list --json | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r[2]["name"] == "Caf\u00e9 \U0001f600" and r[2]["favorite"], r' \
+  && ok "--list --json stays valid JSON where the output isn't UTF-8" || bad "--list --json, ascii"
+# A list that can't be read is an error, not an empty list
+BRK="$T/brk"; mkdir -p "$BRK/terminal-launcher"; echo '[{"name": "Agent",' > "$BRK/terminal-launcher/sessions.json"
+for a in "--list" "--list --json"; do
+  out="$(XDG_CONFIG_HOME="$BRK" python3 "$APP" $a 2> "$T/brk.err")"; rc=$?
+  [ $rc = 1 ] && [ -z "$out" ] && grep -q "can't read" "$T/brk.err" && ok "$a: a list that can't be read says so (exit 1), not an empty list" || bad "$a, broken list (rc=$rc): $out"
+done
+# tools/tl-mcp, the MCP tool server written in Blood (experimental): built with a throwaway store,
+# then a scripted session against this throwaway list; open_entry only ever with dry_run.
+BLOOD_WANT=$(sed -n 's/.*toolchain: *"\([0-9.]*\)".*/\1/p' "$REPO/tools/tl-mcp/package.blood")
+if command -v blood >/dev/null && ! blood --version 2>/dev/null | grep -qF "blood $BLOOD_WANT "; then
+  skip "tl-mcp, the Blood MCP tool server (needs blood $BLOOD_WANT, this is $(blood --version 2>/dev/null | cut -d' ' -f2))"
+elif command -v blood >/dev/null; then
+  B="$T/blood"; mkdir -p "$B"
+  bl() { (cd "$REPO/tools/tl-mcp" && BLOOD_DB="$B/db" BLOOD_TOOLCHAIN_AUTO=0 blood "$@" </dev/null); }
+  check "tl-mcp: blood test" bl test
+  if bl build -o "$B/tl-mcp" > "$B/build.log" 2>&1; then
+    ok "tl-mcp: builds"
+    { printf '%s\n' \
+        '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}' \
+        '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+        '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+        '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_entries","arguments":{}}}' \
+        '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"open_entry","arguments":{"name":" monitor ","dry_run":true}}}' \
+        '{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"open_entry","arguments":{"name":"Nobody","dry_run":true}}}' \
+        '{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"open_entry","arguments":{"name":"--all","dry_run":true}}}' \
+        '{"jsonrpc":"2.0","id":"x","method":"no/such/method"}'
+      printf '{"jsonrpc": oops\n'; } | "$B/tl-mcp" "$APP" > "$B/out.jsonl" 2> "$B/err.log"; rc=$?
+    if python3 - "$B/out.jsonl" "$rc" "$APP" <<'EOF'
+import json, subprocess, sys
+out, rc, app = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+assert rc == 0, f"exit {rc}"
+r = [json.loads(line) for line in open(out)]          # every stdout line is one JSON reply
+assert [x.get("id") for x in r] == [1, 2, 3, 4, 5, 6, "x", None], [x.get("id") for x in r]   # no reply to the notification
+init = r[0]["result"]
+assert init["protocolVersion"] == "2025-06-18" and init["capabilities"] == {"tools": {}}, init
+assert init["serverInfo"] == {"name": "terminal-launcher", "version": "0.1.0"}, init
+tools = {t["name"]: t for t in r[1]["result"]["tools"]}
+assert set(tools) == {"list_entries", "open_entry"} and tools["open_entry"]["inputSchema"]["required"] == ["name"], tools
+text = lambda x: x["result"]["content"][0]["text"]
+listed = json.loads(text(r[2]))                         # the throwaway list, the same as --list --json
+assert not r[2]["result"]["isError"] and listed == json.loads(subprocess.check_output(["python3", app, "--list", "--json"])), listed
+assert "Not at login" in [e["name"] for e in listed], listed
+assert not r[3]["result"]["isError"] and "would start:" in text(r[3]) and "htop;" in text(r[3]) and "omp;" not in text(r[3]), r[3]
+assert r[4]["result"]["isError"] and "No entry called 'Nobody'" in text(r[4]), r[4]
+assert r[5]["result"]["isError"] and "No entry called '--all'" in text(r[5]), r[5]   # a name is never read as an option
+assert r[6]["error"]["code"] == -32601 and r[7]["error"]["code"] == -32700, r[6:]
+EOF
+    then ok "tl-mcp: a scripted session (initialize, tools/list, list_entries, open_entry dry runs, errors)"
+    else bad "tl-mcp: scripted session:"; sed 's/^/        /' "$B/out.jsonl" "$B/err.log" | tail -20; fi
+    # Like a real client: stdin stays open, and each reply must come before the next question.
+    coproc TL { "$B/tl-mcp" "$APP" 2> /dev/null; }
+    a=""; b=""
+    echo '{"jsonrpc":"2.0","id":1,"method":"ping"}' >&"${TL[1]}"; read -t 5 -r a <&"${TL[0]}"
+    echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_entries"}}' >&"${TL[1]}"; read -t 10 -r b <&"${TL[0]}"
+    pid=$TL_PID; exec {TL[1]}>&-; wait "$pid"; rc=$?
+    [ "$a" = '{"jsonrpc":"2.0","id":1,"result":{}}' ] && grep -q '"id":2,.*Not at login' <<< "$b" && [ $rc = 0 ] \
+      && ok "tl-mcp: answers each line at once while stdin stays open, and exits 0 when it closes" || bad "tl-mcp live session (rc=$rc): $a | $b"
+    "$B/tl-mcp" < /dev/null > /dev/null 2>&1; rc=$?
+    [ $rc = 2 ] && ok "tl-mcp: without the app's path, says how to use it (exit 2)" || bad "tl-mcp without arguments (rc=$rc)"
+    # One line that's too long (5 MB, with a real message at its end) gets one parse error; the next line is answered.
+    { head -c 5000000 /dev/zero | tr '\0' ' '; printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"ping"}' '{"jsonrpc":"2.0","id":2,"method":"ping"}'; } \
+      | "$B/tl-mcp" "$APP" 2> /dev/null > "$B/long.jsonl"
+    python3 -c 'import json,sys; r=[json.loads(l) for l in open(sys.argv[1])]; assert [x["id"] for x in r] == [None, 2] and r[0]["error"]["code"] == -32700, r' "$B/long.jsonl" \
+      && ok "tl-mcp: a line that's too long gets one parse error, and its tail isn't read as a message" || bad "tl-mcp: long line: $(cut -c1-200 "$B/long.jsonl")"
+    # A list that can't be read comes back as a tool error, never as an empty list.
+    out="$(echo '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_entries"}}' | XDG_CONFIG_HOME="$BRK" "$B/tl-mcp" "$APP" 2> /dev/null)"
+    grep -q '"isError":true' <<< "$out" && grep -q "can't read" <<< "$out" \
+      && ok "tl-mcp: list_entries on a list that can't be read is an error" || bad "tl-mcp: broken list: $out"
+  else bad "tl-mcp: build:"; sed 's/^/        /' "$B/build.log" | tail -10; fi
+else skip "tl-mcp, the Blood MCP tool server (blood not installed)"; fi
+if command -v blood-scanner >/dev/null; then
+  check "tl-mcp: blood-scanner scan (no high or critical findings)" blood-scanner scan --fail-on-severity high "$REPO/tools/tl-mcp"
+else skip "tl-mcp: blood-scanner scan (blood-scanner not installed)"; fi
 # --dry-run only prints: the list, the settings and the login entry stay exactly as they were
 check "--dry-run writes nothing (--autostart, --all, --all-windows, --sounds; tabs and kitty)" python3 - "$APP" "$CFG" "$XDG_CONFIG_HOME" "$P" <<'EOF'
 import json, os, sys
@@ -936,11 +1072,36 @@ def act(app):
         assert tl.art_for(tl.cat_pose(snuggle=1.0, eyes="happy"))[0] == "byte-13", "a snuggle shows ta-da"
         assert tl.art_for(tl.cat_pose(held=True, sprite="byte-sleep-1"))[0] == "byte-10", "carried asleep: still lying"
         assert tl.draw_art(cairo.Context(surf), 64, tl.cat_pose(melt=1.0)) is False, "melted: no fallback to the old look"
+        # the owner's outfits: every pose shows a drawing of that outfit (never the plain one), the code's
+        # scarf isn't drawn over it, its ears fit in Byte's square even mid-hop, and ☰ → Byte's outfit saves it
+        names = [f"byte-{n}" for n in range(1, 17)] + ["byte-tada", "byte-angry"] + [f"byte-sleep-{n}" for n in range(1, 9)]
+        real_scarf, drawn = tl.draw_scarf, []
+        tl.draw_scarf = lambda *a, **k: drawn.append(a)
+        for dress in tl.OUTFITS:
+            if dress == "plain":
+                continue
+            tl.set_outfit(dress)
+            for n in names:
+                o = tl.outfit_name(n)
+                assert (tl.BYTE_ART / f"byte-{dress}" / f"{o}.png").exists(), ("no outfit drawing", dress, n, o)
+                a = tl.art(o); st, data = a.get_stride(), a.get_data()
+                top = next(y for y in range(a.get_height()) if any(data[y * st + x * 4 + 3] for x in range(a.get_width())))
+                assert 125 - 10 - (tl.ART_FLOOR - top) * tl.ART_SCALE > 0, ("cut off at the top", dress, o)
+            for kw in ({}, {"eyes": "angry"}, {"sprite": "byte-sleep-3", "sleep": True}, {"step": 1.0}, {"held": True}):
+                assert tl.draw_art(cairo.Context(surf), 64, tl.cat_pose(**kw)), (dress, kw)
+        tl.draw_scarf = real_scarf
+        assert not drawn, "the code's scarf was drawn over an outfit"
+        tl.set_outfit("no-such-outfit"); assert tl.outfit() == "plain" and tl.outfit_name("byte-15") == "byte-15"
         # asleep on its back: all 8 frames of the owner's sprite sheet are there, and the snore loop
         # goes 1, 2 (breathing), 2, 3 (a big bubble), 4 (pop), 5, 6, 7, then 8 and 1; animations off: 1
         assert all(tl.sleep_frame(n) for n in range(1, 9)), "a sleeping frame is missing"
         assert [tl.snore_frame(s) for s in (0, 2, 80, 82, 97, 99, 101, 103, 106, 110)] == [1, 2, 2, 3, 4, 5, 6, 7, 8, 1]
         assert tl.snore_frame(97, anim=False) == 1 and tl.snore_frame(tl.SNORE_LOOP) == 1
+        w.lookup_action("outfit").change_state(GLib.Variant("s", "bear-bow"))
+        assert tl.outfit() == "bear-bow" and tl.load_settings().get("outfit") == "bear-bow", "the outfit wasn't saved"
+        w.cat.rest = "sprite"; w.lookup_action("outfit").change_state(GLib.Variant("s", "bear-scarf"))
+        assert w.cat.rest == "belly" and w.cat._rest_kind() == "belly", "an outfit naps on its back (no drawing)"
+        w.lookup_action("outfit").change_state(GLib.Variant("s", "plain")); assert tl.outfit() == "plain"
         w.lookup_action("sounds").change_state(GLib.Variant("b", True))   # turned off further up
         w._pet()                                         # a poke: wobble, giggle, and "What can I do?"
         assert w.cat.asking and "What can I do for you?" in w.cat.text, w.cat.text
@@ -1033,7 +1194,7 @@ def act(app):
         w.cat.rest = "sprite"; assert w.cat._pose_now()["sprite"] == f"byte-sleep-{tl.snore_frame(5)}", "not on its back"
         w.cat.rest = "belly"; assert w.cat._pose_now()["sprite"] in ("byte-15", "byte-16"), "not on its tummy"
         assert not gs.get_property("gtk-enable-animations") or any(t[0] == "snore" for t in w.cat.timers), "no snoring"
-        saved = tl._art.copy(); tl._art.clear(); tl._art["byte-sleep-1"] = None
+        saved = tl._art.copy(); tl._art.clear(); tl._art["plain", "byte-sleep-1"] = None
         w.cat.wake(); w.cat.anims = []; w.cat.nap(); assert w.cat.rest in ("melt", "lie"), w.cat.rest
         w.cat.anims = []; w.cat.slept_at = time.monotonic() - 5
         assert w.cat._pose_now()[w.cat.rest] == 1.0, "not resting"

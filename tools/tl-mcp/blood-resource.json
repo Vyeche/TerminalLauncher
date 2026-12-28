@@ -1,0 +1,70 @@
+{
+  "$schema": "https://raw.githubusercontent.com/hashgraph-online/awesome-blood/main/schema/blood-resource-v1.2.0.schema.json",
+  "specVersion": "1.2.0",
+  "name": "Terminal Launcher MCP",
+  "version": "0.1.0",
+  "kind": "cli-tool",
+  "summary": "MCP tool server in Blood that lets AI agents list and open the saved terminal sessions of Terminal Launcher.",
+  "url": "https://github.com/Vyeche/TerminalLauncher/tree/main/tools/tl-mcp",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Vyeche/TerminalLauncher"
+  },
+  "homepage": "https://github.com/Vyeche/TerminalLauncher",
+  "documentation": "https://github.com/Vyeche/TerminalLauncher/blob/main/tools/tl-mcp/README.md",
+  "license": "MIT",
+  "blood": {
+    "minVersion": "0.0.25",
+    "testedVersions": [
+      "0.0.25"
+    ],
+    "notes": "Built and tested against the pinned 0.0.25 toolchain."
+  },
+  "platforms": [
+    "linux"
+  ],
+  "maturity": "experimental",
+  "topics": [
+    "mcp",
+    "ai-agents",
+    "terminal",
+    "launcher",
+    "json-rpc"
+  ],
+  "maintainers": [
+    {
+      "github": "Vyeche"
+    }
+  ],
+  "usage": {
+    "summary": "Build the server with the Blood toolchain, then register it with an MCP client, giving it the path to the launcher script.",
+    "commands": [
+      {
+        "label": "Build the server",
+        "command": "blood build -o ./tl-mcp"
+      },
+      {
+        "label": "Register with Claude Code",
+        "command": "claude mcp add terminal-launcher -- ./tl-mcp /path/to/terminal-launcher.py"
+      }
+    ]
+  },
+  "safety": {
+    "notes": [
+      "Blood is still in early development and this tool is experimental; treat it as a preview.",
+      "list_entries never shows whole folders or session IDs. The open_entry dry run does show the command line, with its folder and any session ID."
+    ]
+  },
+  "links": [
+    {
+      "label": "Source",
+      "url": "https://github.com/Vyeche/TerminalLauncher/tree/main/tools/tl-mcp",
+      "kind": "source"
+    },
+    {
+      "label": "Terminal Launcher",
+      "url": "https://github.com/Vyeche/TerminalLauncher",
+      "kind": "other"
+    }
+  ]
+}

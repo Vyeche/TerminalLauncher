@@ -131,6 +131,9 @@ have to look after it; it just keeps you company:
   or **scratches its head** now and then, its **eyes follow your mouse**, and late at night it
   sleeps, flopped on its back or curled up on its tummy: on its back it snores, and a sleep bubble
   grows until it pops, it blinks awake for a moment and drifts off again. It stretches when it wakes up.
+- It can **dress up**: **☰ → Byte's outfit** picks its plain red scarf (the default), a red bear
+  hood and scarf, or a red bear hood and bow, all drawn by the owner. It keeps the outfit on in every
+  pose, asleep too, and asks "How do I look?" when you pick one.
 - What it says shows in a **speech bubble** next to it that pops up, types itself out and fades
   after a few seconds. On the floor, the bubble sits beside it, so it never covers your list.
 - It **says something** now and then: good morning with today's date, a **word of the day** (a
@@ -224,10 +227,12 @@ python3 terminal-launcher.py                # the window
 python3 terminal-launcher.py --all          # every saved entry as tabs in one GNOME Terminal window
 python3 terminal-launcher.py --all-windows  # every saved entry in its own window
 python3 terminal-launcher.py --autostart    # the entries marked "Start when I log in"
+python3 terminal-launcher.py --open "Docs"  # the one saved entry called Docs, the way Open in is set
+python3 terminal-launcher.py --list         # the saved entries' names and kinds (--json for scripts)
 python3 terminal-launcher.py --sounds       # plays each of the launcher's little sounds once
 python3 terminal-launcher.py --help         # lists these options
 ```
-Add `--dry-run` to `--autostart` to print the commands instead of running them.
+Add `--dry-run` to `--autostart` or `--open` to print the commands instead of running them.
 
 ## Files
 | Path | What |
@@ -238,6 +243,7 @@ Add `--dry-run` to `--autostart` to print the commands instead of running them.
 | `assets/net.vyechi.TerminalLauncher.metainfo.xml` | AppStream metadata for software centers (`install.sh` copies it to `~/.local/share/metainfo/`) |
 | `scripts/check.sh` | the checks (see [Contributing](CONTRIBUTING.md)) |
 | `docs/images/`, `tools/` | the screenshots and GIFs, and the scripts that make them from a made-up list |
+| `tools/tl-mcp/` | experimental: a tool server for AI agents (MCP), written in [Blood](https://github.com/anomalyco/blood), that lists and opens entries ([how](tools/tl-mcp/README.md)) |
 | `scripts/sync-public.sh`, `scripts/publish-wiki.sh` | for maintainers: publish to GitHub and its wiki |
 | `docs/wiki/` | the [wiki](https://github.com/Vyeche/TerminalLauncher/wiki)'s pages |
 | `~/.config/terminal-launcher/sessions.json` | your list (with each entry's star and how often you opened it) |

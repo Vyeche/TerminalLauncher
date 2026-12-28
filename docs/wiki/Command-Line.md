@@ -5,10 +5,12 @@ python3 terminal-launcher.py                # the window
 python3 terminal-launcher.py --all          # every saved entry as tabs in one GNOME Terminal window
 python3 terminal-launcher.py --all-windows  # every saved entry in its own window
 python3 terminal-launcher.py --autostart    # the entries marked "Start when I log in"
+python3 terminal-launcher.py --open "Docs"  # the one saved entry called Docs
+python3 terminal-launcher.py --list         # the saved entries, one per line
 ```
-Add `--dry-run` to any of the last three to print what would open instead of opening it.
+Add `--dry-run` to any of the switches that open things to print what would open instead of opening it.
 
-The three switches open terminals and exit without showing the window.
+These switches do their job and exit without showing the window.
 
 | Switch | Opens | Follows **Open in**? |
 | --- | --- | --- |
@@ -16,19 +18,27 @@ The three switches open terminals and exit without showing the window.
 | `--all` | every entry, as tabs in one new GNOME Terminal window (separate windows without GNOME Terminal) | no |
 | `--all-windows` | every entry, each in its own window: COSMIC Terminal, else GNOME Terminal, else Konsole, else `x-terminal-emulator` | no |
 | `--autostart` | only the entries marked **Start when I log in**, after a 5 second wait, and logs the result | yes |
+| `--open NAME` (or `--open=NAME`) | the one entry called NAME (capitals, spaces around it and extra spaces inside it don't matter). An entry without a name goes by the last part of its folder, as in the window | yes |
+| `--list` | nothing: prints each entry's name and kind (and ★ for a favorite), one per line; with `--json` (which only goes with `--list`), a JSON list with `name`, `kind`, `favorite` and `autostart`. Never whole folders or session IDs | |
 | `--dry-run` | nothing: prints a `would start: …` line for each terminal instead | |
 | `--sounds` | nothing: plays each of the launcher's little sounds once (with `--dry-run`, only makes the files) | |
 | `--help` | nothing: lists these options | |
 
 `--all` and `--all-windows` never use kitty, whatever **Open in** says. `--autostart` does: in kitty
-mode it adds tabs to the launcher's kitty window. If you give more than one, `--autostart` wins over
-`--all-windows`, which wins over `--all`.
+mode it adds tabs to the launcher's kitty window. `--open` does too. If you give more than one, `--list` wins, then
+`--open`, then `--autostart`, then `--all-windows`, then `--all`.
 
 ## What you'll see
 - A line on stderr for each problem, such as `Folder not found: ~/code/old-project`. An entry whose
   folder is missing is skipped and the others still open; a kitty problem (*kitty isn't installed
   yet*, *kitty started but isn't answering*) stops the kitty tabs from opening.
 - Exit code **0** when everything opened, **1** when anything went wrong (even if the rest opened).
+- `--open` with a name that isn't in the list opens nothing: it says so, lists the saved names, and
+  exits with **2**. So does a name two entries share (rename one in the launcher; if they differ
+  only in capitals, the exact spelling still opens that one), and `--open` with no name or a blank
+  one.
+- `--list` exits with **1** and prints no entries when the list can't be read (stderr says why), so
+  a broken list never looks like an empty one.
 - An option it doesn't know (a typo such as `--dry-rn`) opens nothing: it prints
   `Unknown option: --dry-rn` and the list of options, and exits with **2**.
 - Only `--autostart` writes to the log, `~/.cache/terminal-launcher/launcher.log`, and not with

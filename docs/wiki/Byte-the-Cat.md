@@ -154,6 +154,13 @@ have.
 Opening only counts for real opens, not with `--dry-run`. Badges and their counters are kept in
 `settings.json` ([Files and settings](Files-and-Settings#settingsjson)).
 
+## Outfits
+**☰ → Byte's outfit** dresses Byte in one of three looks, all drawn by the owner: **Plain, with its
+red scarf** (the default), **Red bear hood and scarf**, or **Red bear hood and bow**. It keeps the
+outfit on in every pose, asleep too, and throws its arms up to ask "How do I look?" when you pick
+one. In a bear hood it naps curled up on its tummy, and when it's grumpy it shows an anger mark
+instead of frowning. Your choice is kept in `settings.json`.
+
 ## Turning it off
 **☰ → Byte** (or **Hide Byte** in its right-click menu) hides it, and its timers stop. **☰ → Byte can leave the window** (off by default)
 lets it sit outside the app. Sounds have their own switch (**☰ → Sounds**),

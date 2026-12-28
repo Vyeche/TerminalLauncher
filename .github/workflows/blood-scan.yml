@@ -1,0 +1,32 @@
+# Blood scan: HOL Blood Scanner checks tools/tl-mcp (the experimental MCP tool server written in
+# Blood) on every pull request and push to main that touches it. It fails on a high or critical
+# finding. Set up as in the scanner's README; both actions are pinned to a full commit SHA.
+name: Blood scan
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/tl-mcp/**"
+      - ".github/workflows/blood-scan.yml"
+  pull_request:
+    paths:
+      - "tools/tl-mcp/**"
+      - ".github/workflows/blood-scan.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: hashgraph-online/blood-scanner@fc264f41bcb464756296f9dd8b218f7bb2977f1e # action-v0.12.1
+        with:
+          plugin_dir: tools/tl-mcp
+          min_score: 0
+          fail_on_severity: high

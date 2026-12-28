@@ -206,6 +206,8 @@ def _layout():
                        "door": (getattr(c, "door", None) or {}).get("way"),
                        "menu_open": getattr(c, "menu_open", False), "stay": getattr(c, "stay", False),
                        "rest": getattr(c, "rest", None),
+                       "outfit": (lambda a: a.get_state().get_string() if a else None)(
+                           c.area.get_root().lookup_action("outfit") if c.area.get_root() else None),
                        "choices": [b.get_label() for b in _children(c.choices)] if c.asking else []}
     tmp = LAYOUT + ".tmp"
     with open(tmp, "w") as f:
