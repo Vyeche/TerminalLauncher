@@ -155,11 +155,13 @@ Opening only counts for real opens, not with `--dry-run`. Badges and their count
 `settings.json` ([Files and settings](Files-and-Settings#settingsjson)).
 
 ## Outfits
-**☰ → Byte's outfit** dresses Byte in one of three looks: **Plain, with its
-red scarf** (the default), **Red bear hood and scarf**, or **Red bear hood and bow**. The bear
+**☰ → Byte's outfit** dresses Byte in one of four looks: **Plain, with its
+red scarf** (the default), **Red bear hood and scarf**, **Red bear hood and bow**, or **Red summer bear hat**. The bear
 outfits stay on in every pose, asleep too (the plain scarf comes off to sleep). When you pick one
-while Byte is awake and in view, it throws its arms up and asks "How do I look?" In a bear hood it naps curled up on its tummy, and when it's grumpy it shows an anger mark
+while Byte is awake and in view, it throws its arms up and asks "How do I look?" In a bear outfit it naps curled up on its tummy, and when it's grumpy it shows an anger mark
 instead of frowning. Your choice is kept in `settings.json`.
+
+![Byte in its red summer bear hat: standing, looking aside, waving, ta-da, walking, jumping, carried, sitting and asleep](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/byte-summer-hat.png)
 
 ## Turning it off
 **☰ → Byte** (or **Hide Byte** in its right-click menu) hides it, and its timers stop. **☰ → Byte can leave the window** (off by default)

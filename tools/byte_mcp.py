@@ -311,6 +311,9 @@ class Session:
                 a = self.outfit("Red bear hood and bow")
                 check("☰ → Byte's outfit: the bear hood and bow, and a ta-da", a["byte"]["outfit"] == "bear-bow"
                       and "tada" in a["moves"], a["byte"])
+                a = self.outfit("Red summer bear hat")
+                check("the summer bear hat, and a ta-da", a["byte"]["outfit"] == "bear-hat"
+                      and "tada" in a["moves"], a["byte"])
                 a = self.outfit("Plain, with its red scarf")
                 check("back to plain", a["byte"]["outfit"] == "plain", a["byte"])
             with step('hide and show'):
