@@ -4,7 +4,7 @@
 
 **Experimental.** A small tool server that lets an AI agent (Claude Code, or any client that speaks
 the Model Context Protocol, MCP) see your Terminal Launcher list and open an entry. It's written in
-[Blood](https://github.com/anomalyco/blood), which is pre-alpha (made with 0.0.25), so expect it to
+[Blood](https://github.com/anomalyco/blood), which is pre-alpha (made with 0.0.26), so expect it to
 change. The app itself doesn't need it and stays Python and GTK.
 
 It only runs the launcher's own command line, without a shell:
@@ -16,7 +16,7 @@ It only runs the launcher's own command line, without a shell:
 
 ## Build
 
-Needs `blood` 0.0.25 and Clang 16 or newer. From this folder:
+Needs `blood` 0.0.26 and Clang 16 or newer. From this folder:
 
 ```bash
 blood test                     # the message handling, without the app
