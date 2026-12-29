@@ -252,7 +252,7 @@ Add `--dry-run` to `--autostart` or `--open` to print the commands instead of ru
 | `assets/net.vyechi.TerminalLauncher.metainfo.xml` | AppStream metadata for software centers (`install.sh` copies it to `~/.local/share/metainfo/`) |
 | `scripts/check.sh` | the checks (see [Contributing](CONTRIBUTING.md)) |
 | `docs/images/`, `tools/` | the screenshots and GIFs, and the scripts that make them from a made-up list |
-| `tools/tl-mcp/` | experimental: a tool server for AI agents (MCP), written in [Blood](https://github.com/anomalyco/blood), that lists and opens entries ([how](tools/tl-mcp/README.md)) |
+| `tools/tl-mcp/` | experimental: a tool server for AI agents (MCP), written in [Blood](https://github.com/anomalyco/blood), that lists and opens entries ([how](tools/tl-mcp/README.md)) [![HOL Blood scan](https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fblood%2Fawesome-terminal-launcher-mcp)](https://hol.org/registry/blood-lang/awesome-terminal-launcher-mcp/trust) |
 | `scripts/sync-public.sh`, `scripts/publish-wiki.sh` | for maintainers: publish to GitHub and its wiki |
 | `docs/wiki/` | the [wiki](https://github.com/Vyeche/TerminalLauncher/wiki)'s pages |
 | `~/.config/terminal-launcher/sessions.json` | your list (with each entry's star and how often you opened it) |
