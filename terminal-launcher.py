@@ -986,7 +986,7 @@ _art = {}
 # to swap one for one with the plain drawings. A pose an outfit has no drawing for uses a stand-in from
 # the same outfit (`OUTFIT_STANDIN`; asleep always byte-16), so the outfit never comes off.
 OUTFITS = {"plain": "Plain, with its red scarf", "bear-scarf": "Red bear hood and scarf",
-           "bear-bow": "Red bear hood and bow"}
+           "bear-bow": "Red bear hood and bow", "bear-hat": "Red summer bear hat"}
 OUTFIT_STANDIN = {"byte-15": "byte-16", "byte-11": "byte-tada", "byte-angry": "byte-1"}
 _outfit = ["plain"]
 
