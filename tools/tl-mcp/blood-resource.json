@@ -14,11 +14,11 @@
   "documentation": "https://github.com/Vyeche/TerminalLauncher/blob/main/tools/tl-mcp/README.md",
   "license": "MIT",
   "blood": {
-    "minVersion": "0.0.25",
+    "minVersion": "0.0.26",
     "testedVersions": [
-      "0.0.25"
+      "0.0.26"
     ],
-    "notes": "Built and tested against the pinned 0.0.25 toolchain."
+    "notes": "Built and tested against the pinned 0.0.26 toolchain."
   },
   "platforms": [
     "linux"
