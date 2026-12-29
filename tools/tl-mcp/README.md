@@ -1,5 +1,7 @@
 # tl-mcp: Terminal Launcher for AI agents
 
+[![HOL Blood scan](https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fblood%2Fawesome-terminal-launcher-mcp)](https://hol.org/registry/blood-lang/awesome-terminal-launcher-mcp/trust)
+
 **Experimental.** A small tool server that lets an AI agent (Claude Code, or any client that speaks
 the Model Context Protocol, MCP) see your Terminal Launcher list and open an entry. It's written in
 [Blood](https://github.com/anomalyco/blood), which is pre-alpha (made with 0.0.25), so expect it to
