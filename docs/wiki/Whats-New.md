@@ -4,6 +4,8 @@ Changes you'd notice, newest first. To get them: `git pull` in your clone, then 
 launcher (see [Installing](Installing#updating)).
 
 ## 2026-12-28
+- **A deep winter outfit for Byte:** a fluffy brown snowstorm bear suit with a red bow, also under
+  **☰ → Byte's outfit**.
 - **A summer outfit for Byte:** **☰ → Byte's outfit** now has a red summer bear hat, tied under its
   chin, in the same red as the bear hoods.
 - **Search your list:** the box above the list filters it by name, folder, type or command as you

@@ -140,7 +140,8 @@ have to look after it; it just keeps you company:
   sleeps, flopped on its back or curled up on its tummy: on its back it snores, and a sleep bubble
   grows until it pops, it blinks awake for a moment and drifts off again. It stretches when it wakes up.
 - It can **dress up**: **☰ → Byte's outfit** picks its plain red scarf (the default), a red bear
-  hood and scarf, a red bear hood and bow, or a red summer bear hat. The bear outfits stay on in
+  hood and scarf, a red bear hood and bow, a red summer bear hat, or a fluffy brown
+  snowstorm bear suit. The bear outfits stay on in
   every pose, asleep too, and Byte asks "How do I look?" when you pick one (if it's awake).
 - What it says shows in a **speech bubble** next to it that pops up, types itself out and fades
   after a few seconds. On the floor, the bubble sits beside it, so it never covers your list.

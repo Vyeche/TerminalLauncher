@@ -119,8 +119,9 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   hang a little that way (`SCARF_HANG`). Asleep, no scarf (the owner's call). Every awake drawing needs a `SCARF` entry
   (`check.sh` checks). **Outfits** (☰ → Byte's outfit, settings key `outfit`, `OUTFITS`, `set_outfit`,
   `outfit_name`): supplied by the owner, shared with the Mumbles app, in `assets/byte-bear-scarf/`,
-  `assets/byte-bear-bow/` and `assets/byte-bear-hat/` (the summer hat, in the hoods' red; its body and arms
-  are the plain drawings' own, since the owner wants the arms no longer than those), each drawn to swap one for one with its plain drawing; plain stays the
+  `assets/byte-bear-bow/`, `assets/byte-bear-hat/` (the summer hat, in the hoods' red; its body and arms
+  are the plain drawings' own, since the owner wants the arms no longer than those) and
+  `assets/byte-bear-suit/` (a full brown suit; its ta-da is scaled to the plain one's reach), each drawn to swap one for one with its plain drawing; plain stays the
   default. An outfit has no code-drawn scarf, naps only on its tummy (`byte-16`), and a pose it has no
   drawing for uses a stand-in from the same outfit (`OUTFIT_STANDIN`), never the plain one (`check.sh`
   checks, and that the ears fit). Archived (drawn by `draw_cat` only if a PNG is missing): the earlier vector
@@ -185,7 +186,7 @@ desktop-file-validate $T/cfg/autostart/net.vyechi.TerminalLauncher.desktop   # a
   whether it exists.
 - **Byte's interactions** (poke, its buttons, the right-click menu, nap and wake, drag, the door, star,
   ta-da, hide and show): `python3 tools/byte_mcp.py --self-test` runs all of them with real pointer and
-  keyboard input on a hidden Xvfb display (27 checks, about a minute; needs Xvfb, dbus-run-session and
+  keyboard input on a hidden Xvfb display (28 checks, about a minute; needs Xvfb, dbus-run-session and
   ffmpeg, like `tools/capture_media.py`). Registered as an MCP server (`claude mcp add byte -- python3
   tools/byte_mcp.py`), an agent can poke and inspect Byte step by step (`byte_state`, `byte_poke`,
   `byte_menu`, `byte_screenshot`, ...). Add a check there with every new Byte interaction.
