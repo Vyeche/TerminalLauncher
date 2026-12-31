@@ -158,7 +158,7 @@ Opening only counts for real opens, not with `--dry-run`. Badges and their count
 **☰ → Byte's outfit** dresses Byte in one of eight looks: **Plain, with its
 red scarf** (the default), **Red bear hood and scarf**, **Red bear hood and bow**, **Red summer bear hat**,
 **Halloween hood, cape and axe**, **Black bear suit, green bow**, **Black bear suit, red bow**, or
-**Leather Jacket Midlife Crisis** (glasses and a grey swoop of hair). The
+**Leather Jacket Midlife Crisis** (glasses and a gray swoop of hair). The
 outfits stay on in every pose, asleep too (the plain scarf comes off to sleep). When you pick one
 while Byte is awake and in view, it throws its arms up and asks "How do I look?" In an outfit it naps curled up on its tummy, and when it's grumpy it shows an anger mark
 instead of frowning. Your choice is kept in `settings.json`.
