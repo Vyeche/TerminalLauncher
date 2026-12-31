@@ -155,15 +155,17 @@ Opening only counts for real opens, not with `--dry-run`. Badges and their count
 `settings.json` ([Files and settings](Files-and-Settings#settingsjson)).
 
 ## Outfits
-**☰ → Byte's outfit** dresses Byte in one of five looks: **Plain, with its
-red scarf** (the default), **Red bear hood and scarf**, **Red bear hood and bow**, **Red summer bear hat**, or **Snowstorm bear suit** (fluffy and brown, for deep winter). The bear
+**☰ → Byte's outfit** dresses Byte in one of eight looks: **Plain, with its
+red scarf** (the default), **Red bear hood and scarf**, **Red bear hood and bow**, **Red summer bear hat**,
+**Halloween hood, cape and axe**, **Black bear suit, green bow**, **Black bear suit, red bow**, or
+**Leather Jacket Midlife Crisis** (glasses and a grey swoop of hair). The
 outfits stay on in every pose, asleep too (the plain scarf comes off to sleep). When you pick one
-while Byte is awake and in view, it throws its arms up and asks "How do I look?" In a bear outfit it naps curled up on its tummy, and when it's grumpy it shows an anger mark
+while Byte is awake and in view, it throws its arms up and asks "How do I look?" In an outfit it naps curled up on its tummy, and when it's grumpy it shows an anger mark
 instead of frowning. Your choice is kept in `settings.json`.
 
 ![Byte in its red summer bear hat: standing, looking aside, waving, ta-da, walking, jumping, carried, sitting and asleep](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/byte-summer-hat.png)
 
-![Byte in its fluffy brown snowstorm bear suit, in the same poses](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/byte-snow-suit.png)
+![Byte in its Halloween hood and cape with a little axe, its black bear suit with a green bow, the same with a red bow, and its leather jacket and glasses: standing, waving, ta-da, walking, jumping, sitting and asleep](https://raw.githubusercontent.com/Vyeche/TerminalLauncher/main/docs/images/byte-new-outfits.png)
 
 ## Turning it off
 **☰ → Byte** (or **Hide Byte** in its right-click menu) hides it, and its timers stop. **☰ → Byte can leave the window** (off by default)

@@ -3,6 +3,15 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2026-12-31
+- **The brown snowstorm bear suit is gone** from **☰ → Byte's outfit**. If Byte was wearing it, it's
+  back in its plain red scarf.
+
+## 2026-12-30
+- **Four new outfits for Byte:** a Halloween hood with a cape and a little axe, a black bear suit
+  with a green bow or a red one, and the Leather Jacket Midlife Crisis, all under
+  **☰ → Byte's outfit**.
+
 ## 2026-12-28
 - **A deep winter outfit for Byte:** a fluffy brown snowstorm bear suit with a red bow, also under
   **☰ → Byte's outfit**.
