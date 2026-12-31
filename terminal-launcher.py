@@ -987,8 +987,12 @@ _art = {}
 # the same outfit (`OUTFIT_STANDIN`; asleep always byte-16), so the outfit never comes off.
 OUTFITS = {"plain": "Plain, with its red scarf", "bear-scarf": "Red bear hood and scarf",
            "bear-bow": "Red bear hood and bow", "bear-hat": "Red summer bear hat",
-           "bear-suit": "Snowstorm bear suit"}
+           "halloween": "Halloween hood, cape and axe",
+           "bear-black": "Black bear suit, green bow", "bear-black-red": "Black bear suit, red bow",
+           "leather-jacket": "Leather Jacket Midlife Crisis"}
 OUTFIT_STANDIN = {"byte-15": "byte-16", "byte-11": "byte-tada", "byte-angry": "byte-1"}
+# Poses an outfit always shows mirrored: Halloween's raised axe goes on the left, clear of `EMOTE_AT`.
+OUTFIT_FLIP = {("halloween", "byte-tada"), ("halloween", "byte-9")}
 _outfit = ["plain"]
 
 
@@ -1282,6 +1286,7 @@ def draw_art(cr, size, p):
         return False                                  # resting without the sleep drawings: the old look
     name, flip = art_for(p)
     name = outfit_name(name)
+    flip = flip or (outfit(), name) in OUTFIT_FLIP
     surface = art(name)
     if not surface:
         return False

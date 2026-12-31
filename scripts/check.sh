@@ -1169,10 +1169,26 @@ def act(app):
                 assert 125 - 10 - (tl.ART_FLOOR - top) * tl.ART_SCALE > 0, ("cut off at the top", dress, o)
             for kw in ({}, {"eyes": "angry"}, {"sprite": "byte-sleep-3", "sleep": True}, {"step": 1.0}, {"held": True}):
                 assert tl.draw_art(cairo.Context(surf), 64, tl.cat_pose(**kw)), (dress, kw)
+        def square(dress, **kw):                          # Byte's square with 20 units of room all round
+            img = cairo.ImageSurface(cairo.FORMAT_ARGB32, 170, 170); cr = cairo.Context(img); cr.translate(20, 20)
+            tl.set_outfit(dress); tl.draw_cat(cr, 130, tl.cat_pose(**kw)); return bytes(img.get_data())
+        solid = lambda px: {(i % 170, i // 170) for i in range(170 * 170) if px[i * 4 + 3] > 60}
+        for dress in [o for o in tl.OUTFITS if o != "plain"]:   # nothing (ears, hair, an axe) leaves the square, whichever
+            for f in (0.2, 0.3, 0.4, 0.5):               # way it faces, all through a hop
+                hop, squash = tl.hop_curve(f)
+                for face in (1, -1):
+                    out = [p for p in solid(square(dress, hop=hop, squash=squash, facing=face)) if not (20 <= p[0] < 150 and 20 <= p[1] < 150)]
+                    assert not out, ("cut off mid-hop", dress, f, face, out[:3])
+        for kw in ({"tada": True}, {"hop": 0.5}):        # Halloween's raised axe stays clear of the symbols
+            for face in (1, -1):
+                assert not [p for p in solid(square("halloween", facing=face, **kw)) if p[0] > 20 + 108 and p[1] < 20 + 36], \
+                    ("the axe is under the symbols", kw, face)
         tl.draw_scarf = real_scarf
         assert not drawn, "the code's scarf was drawn over an outfit"
         for odd in ([], {}, None, 5):                    # a hand-edited setting never stops the window
             tl.set_outfit(odd); assert tl.outfit() == "plain", odd
+        tl.set_outfit("bear-bow"); tl.set_outfit("bear-suit")   # an outfit that was taken out (still saved by some): plain
+        assert tl.outfit() == "plain" and "bear-suit" not in tl.OUTFITS, "the removed suit is still worn"
         tl.set_outfit("no-such-outfit"); assert tl.outfit() == "plain" and tl.outfit_name("byte-15") == "byte-15"
         # asleep on its back: all 8 frames of the sleeping sprite sheet are there, and the snore loop
         # goes 1, 2 (breathing), 2, 3 (a big bubble), 4 (pop), 5, 6, 7, then 8 and 1; animations off: 1

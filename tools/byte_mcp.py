@@ -314,9 +314,12 @@ class Session:
                 a = self.outfit("Red summer bear hat")
                 check("the summer bear hat, and a ta-da", a["byte"]["outfit"] == "bear-hat"
                       and "tada" in a["moves"], a["byte"])
-                a = self.outfit("Snowstorm bear suit")
-                check("the snowstorm bear suit, and a ta-da", a["byte"]["outfit"] == "bear-suit"
-                      and "tada" in a["moves"], a["byte"])
+                for label, key in (("Halloween hood, cape and axe", "halloween"),
+                                   ("Black bear suit, green bow", "bear-black"),
+                                   ("Black bear suit, red bow", "bear-black-red"),
+                                   ("Leather Jacket Midlife Crisis", "leather-jacket")):
+                    a = self.outfit(label)
+                    check(f"{label}, and a ta-da", a["byte"]["outfit"] == key and "tada" in a["moves"], a["byte"])
                 a = self.outfit("Plain, with its red scarf")
                 check("back to plain", a["byte"]["outfit"] == "plain", a["byte"])
             with step('hide and show'):

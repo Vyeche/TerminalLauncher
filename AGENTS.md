@@ -120,9 +120,12 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   (`check.sh` checks). **Outfits** (☰ → Byte's outfit, settings key `outfit`, `OUTFITS`, `set_outfit`,
   `outfit_name`): supplied by the owner, shared with the Mumbles app, in `assets/byte-bear-scarf/`,
   `assets/byte-bear-bow/`, `assets/byte-bear-hat/` (the summer hat, in the hoods' red; its body and arms
-  are the plain drawings' own, since the owner wants the arms no longer than those) and
-  `assets/byte-bear-suit/` (a full brown suit; its ta-da is scaled to the plain one's reach), each drawn to swap one for one with its plain drawing; plain stays the
-  default. An outfit has no code-drawn scarf, naps only on its tummy (`byte-16`), and a pose it has no
+  are the plain drawings' own, since the owner wants the arms no longer than those), `assets/byte-halloween/` (a hood, a
+  cape and an axe; `OUTFIT_FLIP` mirrors its ta-da and jump so the raised axe stays clear of the symbols),
+  `assets/byte-bear-black/`, `assets/byte-bear-black-red/` and `assets/byte-leather-jacket/` (shown as
+  "Leather Jacket Midlife Crisis"; never name or hint at a real person or company), each drawn to swap one for one with its plain drawing; plain stays the
+  default. (The brown snowstorm suit, `bear-suit`, was taken out at the owner's request; its art is in the
+  v1.7.0 tag, and a saved `bear-suit` falls back to plain.) An outfit has no code-drawn scarf, naps only on its tummy (`byte-16`), and a pose it has no
   drawing for uses a stand-in from the same outfit (`OUTFIT_STANDIN`), never the plain one (`check.sh`
   checks, and that the ears fit). Archived (drawn by `draw_cat` only if a PNG is missing): the earlier vector
   look, a soft marshmallow buddy polished from a "ta-da!" sketch
