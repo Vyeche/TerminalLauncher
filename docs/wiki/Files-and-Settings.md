@@ -71,6 +71,8 @@ It's plain JSON, so you can, with care:
   launcher, fix the JSON in the `.broken` copy, and rename it back to `sessions.json`. If even the
   copy can't be made, the banner says so, and the launcher saves nothing over the file until it's
   fixed: repair `sessions.json` itself.
+- If only some entries can't be read (one is missing its folder, say), the rest open as usual, the
+  whole file is kept as `sessions.json.broken`, and a banner says how many were left out.
 - A broken `settings.json` is kept the same way, as `settings.json.broken`, and fixed the same way.
   Your list stays as it is; only the settings start from their defaults until then.
 - Entries without a `folder` are dropped from the list, and gone from the file at the next save.

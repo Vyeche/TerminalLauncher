@@ -44,7 +44,7 @@ cat > "$CFG/sessions.json" <<EOF
  {"name": "Resume", "folder": "$P", "kind": "claude", "session": "0a1b2c3d", "autostart": true},
  {"name": "Codex", "folder": "$P", "kind": "codex", "session": "4e5f6a7b", "autostart": true},
  {"name": "Antigravity", "folder": "$P", "kind": "agy", "session": "9c8d7e6f", "autostart": true},
- {"name": "Not at login", "folder": "$P", "kind": "terminal"}]
+ {"name": "Not at login", "folder": "$P", "kind": "command", "command": "echo NOT-AT-LOGIN"}]
 EOF
 for mode in kitty tabs windows; do
   echo "{\"open_mode\": \"$mode\"}" > "$CFG/settings.json"
@@ -53,7 +53,7 @@ for mode in kitty tabs windows; do
   for want in "omp;" "htop;" "claude --resume 0a1b2c3d --name Resume" "codex resume -- 4e5f6a7b" "agy --conversation=9c8d7e6f"; do
     grep -qF -- "$want" <<< "$out" && ok "$mode: runs $want" || bad "$mode: missing $want"
   done
-  grep -q "Not at login" <<< "$out" && bad "$mode: opened an entry not marked for login" || ok "$mode: only login entries"
+  grep -q "NOT-AT-LOGIN" <<< "$out" && bad "$mode: opened an entry not marked for login" || ok "$mode: only login entries"
 done
 grep -q "kitty" <<< "$(echo '{"open_mode": "kitty"}' > "$CFG/settings.json"; python3 "$APP" --autostart --dry-run 2>&1)" \
   && ok "kitty mode names kitty" || bad "kitty mode doesn't name kitty"
@@ -450,6 +450,95 @@ if command -v desktop-file-validate >/dev/null; then
 else skip "desktop-file-validate (not installed)"; fi
 
 echo "Odd input (hand-edited files, odd folder names, odd commands)"
+python3 - "$APP" 2>/dev/null <<'EOF' && ok "odd values in a hand-edited list open as text; a busy kitty isn't a closed one; Byte names the right command" || bad "odd values, busy kitty, short_cmd"
+import importlib.util, json, os, subprocess, sys, tempfile
+T = tempfile.mkdtemp()
+os.environ.update(HOME=T, XDG_CONFIG_HOME=T + "/cfg", XDG_CACHE_HOME=T + "/cache")
+os.makedirs(T + "/cfg/terminal-launcher"); os.makedirs(T + "/p")
+APP = sys.argv[1]
+spec = importlib.util.spec_from_file_location("tl", APP); tl = importlib.util.module_from_spec(spec); spec.loader.exec_module(tl)
+for a, b in [("sudo -u bob apt upgrade", "apt upgrade"), ("nice -n 10 make", "make"), ("if true; then make test; fi", "make test"),
+             ("for f in *; do cargo build; done", "cargo build"), ("make && FOO=1", "make"), ("FOO=1", ""), ("npm run build -- --watch", "npm run build"),
+             ("sudo apt upgrade -y", "apt upgrade"), ("cd app && make test | tee log", "make test"), ("env -i A=1 git push", "git push"), ("", ""),
+             ("sudo -n rm notes/client.txt", "rm"), ("sudo -n apt upgrade", "apt upgrade"), ("time -p make test", "make test"),
+             ("sudo --user bob apt upgrade", ""), ("exec -a nm prog x", "prog"), ("cd app && sudo -s", "")]:   # never an argument
+    assert tl.short_cmd(a) == b, (a, tl.short_cmd(a))
+json.dump([{"name": 7, "folder": T + "/p", "kind": "codex", "session": 123, "autostart": True},
+           {"name": "c", "folder": T + "/p", "kind": "command", "command": 5, "autostart": True},
+           {"name": "k", "folder": T + "/p", "kind": ["x"], "autostart": True},
+           {"name": "f", "folder": 123, "kind": "terminal", "autostart": True},
+           {"name": "l", "folder": ["a"], "kind": "terminal", "autostart": True},
+           {"name": "good", "folder": T + "/p", "kind": "terminal", "autostart": True}], open(T + "/cfg/terminal-launcher/sessions.json", "w"))
+for mode in ("kitty", "tabs", "windows"):
+    json.dump({"open_mode": mode}, open(T + "/cfg/terminal-launcher/settings.json", "w"))
+    for opt in ("--autostart", "--all", "--all-windows"):
+        r = subprocess.run([sys.executable, APP, opt, "--dry-run"], capture_output=True, text=True)
+        assert "Traceback" not in r.stderr and "would" in r.stdout and "codex resume -- 123" in r.stdout, (mode, opt, r.stdout[-300:], r.stderr[-600:])
+json.dump([], open(T + "/cfg/terminal-launcher/sessions.json", "w"))
+for opt in ("--autostart", "--all", "--all-windows"):
+    r = subprocess.run([sys.executable, APP, opt, "--dry-run"], capture_output=True, text=True); assert r.returncode == 0, (opt, r)
+# kitty: busy is not "gone"; gone clears the starting marks
+tl.DRY_RUN = False; tl.KITTY = "/bin/true"; spawned = []
+tl._spawn = lambda argv, cwd: spawned.append(argv) and None
+e = {"name": "a", "folder": T + "/p", "kind": "claude", "session": "s1"}
+tl._kitty_ls = lambda: tl.KITTY_BUSY
+errs = tl.kitty_attach([e]); assert errs and "busy" in errs[0] and not spawned, (errs, spawned)
+tl._KITTY_STARTING[tl.session_tag(e)] = tl.time.monotonic()
+state = {"n": 0}
+def ls():
+    state["n"] += 1; return None if state["n"] == 1 else []
+tl._kitty_ls = ls; sw = []
+errs = tl.kitty_attach([e], sw); assert not errs and not sw and len(spawned) == 1, (errs, sw, spawned)
+EOF
+python3 - "$APP" 2>/dev/null <<'EOF' && ok "left-out entries keep a copy; settings are written whole or not at all; a save that fails never stops the app" || bad "storage: left-out entries, whole writes, failed saves"
+import importlib.util, json, os, resource, stat, sys, tempfile
+from pathlib import Path
+T = tempfile.mkdtemp()
+os.environ.update(HOME=T, XDG_CONFIG_HOME=T + "/cfg", XDG_CACHE_HOME=T + "/cache")
+d = Path(T, "cfg/terminal-launcher"); d.mkdir(parents=True)
+APP = sys.argv[1]
+spec = importlib.util.spec_from_file_location("tl", APP); tl = importlib.util.module_from_spec(spec); spec.loader.exec_module(tl)
+# 1: left-out entries keep a copy
+txt = json.dumps([{"name": "typo", "foldr": "/tmp/x"}, {"name": "n", "folder": "/tmp", "opens": "x"}, {"name": "l", "folder": ["a"]}])
+(d / "sessions.json").write_text(txt)
+got = tl.load_sessions(); assert [e["name"] for e in got] == ["n"] and got[0]["opens"] == 0, got
+assert (d / "sessions.json.broken").read_text() == txt and "2 entries without a folder" in tl.LOAD_PROBLEMS["sessions.json"], tl.LOAD_PROBLEMS
+tl.LOAD_PROBLEMS.clear()
+# 2: a cut-off settings write leaves the old file whole
+big = {"badges": {f"b{i}": "2026-01-01" for i in range(40)}, "open_mode": "kitty"}
+(d / "settings.json").write_text(json.dumps(big))
+soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+import signal; signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+resource.setrlimit(resource.RLIMIT_FSIZE, (200, hard))
+called = []; tl.SAVE_FAILED.append(lambda: called.append(1))
+tl.save_setting("tips", False)
+resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+assert json.loads((d / "settings.json").read_text()) == big and called and "settings.json" in tl.LOAD_PROBLEMS and not (d / "settings.json.tmp").exists()
+tl.LOAD_PROBLEMS.clear()
+# 5: odd types in settings
+for odd in ({"open_mode": ["kitty"]}, {"open_mode": {"a": 1}}, {"move_to_monitor": ["left"]}):
+    (d / "settings.json").write_text(json.dumps(odd)); assert tl.load_mode() == "tabs" and tl.load_monitor() == ""
+# 7: a damaged login entry is rewritten
+tl.AUTOSTART.parent.mkdir(parents=True, exist_ok=True); tl.AUTOSTART.write_bytes(b"\xff\xfe junk")
+tl.save_sessions([{"name": "a", "folder": "/tmp", "autostart": True}]); assert "[Desktop Entry]" in tl.AUTOSTART.read_text()
+# 3: a folder that can't be written: no exception
+(d / "sessions.json").unlink(); os.chmod(d, 0o500)
+try:                                                 # (root writes anywhere, so nothing fails for it)
+    assert tl.load_sessions() == [] and (os.geteuid() == 0 or "sessions.json" in tl.LOAD_PROBLEMS), tl.LOAD_PROBLEMS
+finally:
+    os.chmod(d, 0o700)
+# a settings file that's a link (kept with someone's dotfiles) stays a link after a save
+real = Path(T, "dots.json"); real.write_text("{}"); (d / "settings.json").unlink(missing_ok=True); (d / "settings.json").symlink_to(real)
+tl.save_setting("sounds", False); assert (d / "settings.json").is_symlink() and json.loads(real.read_text())["sounds"] is False
+(d / "settings.json").unlink()
+# 8: migration never overwrites newer settings
+old = Path(T, "cfg/claude-launcher"); old.mkdir()
+(old / "sessions.json").write_text('[{"name": "old", "folder": "/tmp"}]'); (old / "settings.json").write_text('{"open_mode": "tabs"}')
+for f in d.glob("sessions.json*"): f.unlink()
+(d / "settings.json").write_text('{"open_mode": "kitty", "tips_seen": ["a"]}')
+assert tl.OLD_CONFIG == old / "sessions.json", tl.OLD_CONFIG
+assert [e["name"] for e in tl.load_sessions()] == ["old"] and json.loads((d / "settings.json").read_text())["tips_seen"] == ["a"]
+EOF
 python3 - "$APP" <<'EOF' && ok "a broken sessions.json or settings.json is kept as .broken before anything is saved over it" || bad "broken files"
 import importlib.util, sys, tempfile
 from pathlib import Path
@@ -719,8 +808,32 @@ assert tl.load_monitor() == "", "Move to monitor on a Mac"
 tl.save_setting("move_to_monitor", "")
 EOF
 
+echo "The helper scripts and the Byte tool server"
+# sync-public.sh in a made-up pair of repos: a private word, a pattern grep can't read, and a words
+# file with only comments. It must stop for the first two and go on for the third.
+if command -v git >/dev/null; then
+  SP="$T/syncpub"; mkdir -p "$SP/src/scripts" "$SP/dst"; cp "$REPO/scripts/sync-public.sh" "$SP/src/scripts/"
+  ( cd "$SP/src" && git init -q && echo "hunter2name here" > a.txt && echo .private-words > .gitignore && git add -A \
+    && git -c user.name=t -c user.email=t@localhost commit -qm x && cd "$SP/dst" && git init -q ) >/dev/null 2>&1
+  sp() { printf "$1" > "$SP/src/.private-words"; shift; bash "$SP/src/scripts/sync-public.sh" "$SP/dst" "$@" >/dev/null 2>&1; }
+  sp 'hunter2name\n'; a=$?; sp 'hunter2name\nfoo(bar\n'; b=$?; sp 'foo(bar\n'; c=$?; sp 'zzzz\n' -m "has zzzz"; d=$?
+  [ $a = 1 ] && [ $b = 1 ] && [ $c = 1 ] && [ $d = 1 ] && [ ! -e "$SP/dst/a.txt" ] \
+    && ok "sync-public.sh stops for a private word, in the message too, and for a pattern it can't read" \
+    || bad "sync-public.sh copied when it had to stop ($a $b $c $d)"
+  sp '# only a note\n'; a=$?; sp 'zzzz\n'; b=$?
+  [ $a = 0 ] && [ $b = 0 ] && [ -e "$SP/dst/a.txt" ] && ok "sync-public.sh copies when nothing private is found (a words file with only comments too)" \
+    || bad "sync-public.sh didn't copy a clean tree ($a $b)"
+else skip "sync-public.sh (git not installed)"; fi
+out="$(printf '%s\n' '{oops' '[1]' '{"id":1,"method":"tools/call","params":"x"}' '{"jsonrpc":"2.0","id":9,"method":"ping"}' \
+       | TMPDIR="$T" timeout 30 python3 "$REPO/tools/byte_mcp.py" 2>/dev/null)"
+[ "$(wc -l <<< "$out")" = 4 ] && grep -q -- '-32700' <<< "$out" && [ "$(tail -1 <<< "$out")" = '{"jsonrpc": "2.0", "id": 9, "result": {}}' ] \
+  && ok "byte_mcp.py answers a line that isn't a request with an error, and keeps going" || bad "byte_mcp.py stopped at a bad line: $out"
+
 echo "Privacy (this repo is public)"
 cd "$REPO"
+if ! git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  skip "personal data (not a git checkout, so there's no list of tracked files to look through)"
+else
 hits="$(git grep -n -I -E '/home/[a-z][a-z0-9_-]*/|/Users/[A-Za-z]' -- . ':!scripts/check.sh' 2>/dev/null)"
 [ -z "$hits" ] && ok "no home-folder paths" || { bad "home-folder paths:"; printf '%s\n' "$hits" | sed 's/^/        /'; }
 hits="$(git grep -n -I -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' -- . ':!CODE_OF_CONDUCT.md' ':!LICENSE' 2>/dev/null \
@@ -728,8 +841,13 @@ hits="$(git grep -n -I -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' -- . 
 [ -z "$hits" ] && ok "no e-mail addresses" || { bad "e-mail addresses:"; printf '%s\n' "$hits" | sed 's/^/        /'; }
 if [ -s "$REPO/.private-words" ]; then
   pats="$(grep -v '^[[:space:]]*#' "$REPO/.private-words" | grep -v '^[[:space:]]*$' | paste -sd'|' -)"
-  hits="$(git grep -l -I -i -E -- "$pats" 2>/dev/null)"
-  [ -z "$hits" ] && ok "no private words" || { bad "private words in:"; printf '%s\n' "$hits" | sed 's/^/        /'; }
+  if [ -n "$pats" ]; then   # (only comments: nothing to look for; an empty pattern would match every file)
+    hits="$(git grep -l -I -i -E -- "$pats" 2>/dev/null)"; rc=$?   # 0 found, 1 none, else a bad pattern
+    if [ $rc -gt 1 ]; then bad "a pattern in .private-words isn't a valid grep -E pattern, so nothing was looked for"
+    elif [ -z "$hits" ]; then ok "no private words"
+    else bad "private words in:"; printf '%s\n' "$hits" | sed 's/^/        /'; fi
+  fi
+fi
 fi
 grep -q '^DEFAULTS = \[\]' "$APP" && ok "DEFAULTS is empty" || bad "DEFAULTS isn't empty"
 
@@ -922,6 +1040,7 @@ def act(app):
         assert saved()[0] == ("Agent", True), saved()
         assert heard("star") and heard("badge"), "no star sound or badge sparkle"
         assert "first-star" in w._badges(), w._badges()
+        w.cat.keep_until = 0                             # (a moment later: the badge's line has had its turn)
         w._set_star(w.sessions[2])                       # the next one goes to the end of Favorites
         second = names()[1]
         assert [s.get("star", False) for s in w.sessions] == [True, True, False, False], names()
@@ -1058,6 +1177,38 @@ def act(app):
         real, tl.EditDialog = tl.EditDialog, FakeDialog
         w._edit(None); cap["save"]({"name": "New", "folder": home, "kind": "terminal"}); tl.EditDialog = real
         assert vis()[-1] == "New" and len(vis()) == 5, vis()                     # it cleared the search
+        # Ticks survive Remove and Keep in list, and Keep in list clears a search that would hide the new
+        # row; with one folder missing, the ones that did open still count; "/" gets a name; Move up or
+        # down says why when the search leaves nothing to move past
+        w._clear_search(); w.ticks[0].set_active(True); w.ticks[1].set_active(True)
+        real_md, got = tl.Adw.MessageDialog, {}
+        class FakeMD:
+            def __init__(self, **k): pass
+            def add_response(self, *a): pass
+            def set_response_appearance(self, *a): pass
+            def set_default_response(self, *a): pass
+            def connect(self, sig, cb): got["cb"] = cb
+            def present(self): pass
+        tl.Adw.MessageDialog = FakeMD; w._remove(len(w.sessions) - 1); got["cb"](None, "remove"); tl.Adw.MessageDialog = real_md
+        assert len(w.sessions) == 4 and sorted(w.checked) == [0, 1], ("Remove cleared the other rows' ticks", w.checked)
+        real_award, w._award = w._award, lambda bid: False       # (no badges from these made-up rows)
+        find("api"); w._save_quick({"name": "kept", "folder": tempfile.mkdtemp(), "kind": "terminal"})
+        assert sorted(w.checked) == [0, 1] and "kept" in vis(), ("Keep in list lost the ticks or hid the new row", w.checked, vis())
+        for t in w.ticks: t.set_active(False)
+        gone = {"name": "Gone", "folder": home + "/nope", "kind": "terminal"}; w.sessions.append(gone); w._rebuild()
+        tl.launch = lambda s: opened.append(s["name"]) if tl.folder_ok(s["folder"]) else "Folder not found: " + s["folder"]
+        for s in w.sessions: s.pop("opens", None)
+        opened.clear(); w._open_many()
+        assert len(opened) == 5 and all(s.get("opens") == 1 for s in w.sessions[:-1]) and not gone.get("opens"), \
+            ("one folder was missing, so the ones that opened weren't counted", opened, w.sessions)
+        w._award = real_award; tl.launch = lambda s: opened.append(s["name"])
+        w.sessions.remove(gone); w._rebuild()
+        slash = []; d = tl.EditDialog(w, {"name": "", "folder": "/", "kind": "terminal"}, slash.append); d._save(None)
+        assert slash and slash[0]["name"] == "/", ("the folder / saved an entry with no name", slash)
+        said, real_toast = [], w._toast; w._toast = said.append
+        find("api"); order = [s["name"] for s in w.sessions]; w._move(order.index("API"), 1); w._toast = real_toast
+        assert [s["name"] for s in w.sessions] == order and said and "search" in said[0], ("Move did nothing and said nothing", said)
+        w._clear_search()
         w.sessions = w.sessions[:1]; w._rebuild(); assert not w.search_bar.get_visible()
         tl.launch, w.sessions = real_launch, keep; tl.save_sessions(keep); w._rebuild()
 
@@ -1298,6 +1449,42 @@ def act(app):
         assert w.cat._pose_now()[w.cat.rest] == 1.0, "not resting"
         tl._art.clear(); tl._art.update(saved)
         w.cat.wake(); assert any(a[2] == "stretch" for a in w.cat.anims), "no stretch on waking"
+        # It stays put for its question, its menu and your hand, and a line that's said only once (a
+        # badge, a tip) waits its turn instead of being lost; out by its door, it always comes back
+        c = w.cat; c.queued, c.keep_until, c.next_talk, c.next_move = [], 0, time.monotonic() + 999, time.monotonic() + 999
+        c.target, c.path = None, []; c.spot = "leaving"; c._door_begin("out", c.x, 1)
+        c.ask("Stay?", [("Yes", None)])
+        assert c.asking and not c.door and not c.gone and c.spot == "floor", "it left by its door with its question up"
+        c.visit(w.rows[0]); assert c.target is None and c.spot == "floor", "it walked away from its own question"
+        c.react("badge", "first", keep=True); assert c.text == "Stay?" and c.queued, "a badge's line was lost behind a question"
+        c.close_question(); c._idle(); assert c.text == "first" and not c.queued, c.text
+        c.react("badge", "second", keep=True); assert c.text == "first" and len(c.queued) == 1, "a second badge wiped the first"
+        c.keep_until = 0; c._idle(); assert c.text == "second", c.text
+        had = {k: c.__dict__[k] for k in ("size", "list_box") if k in c.__dict__}
+        c.size, c.list_box = (lambda: (900, 600)), (lambda: None)   # (the window isn't on screen here: a made-up size)
+        c.keep_until = 0; c.held = True; c.x, c.y = 450, 100; c.drop()
+        assert c.target and c.speed != tl.CAT_SPEED, ("it doesn't fall when let go in mid-air", c.spot, c.target)
+        c.react("hop", "whee"); assert c.target and c.speed != tl.CAT_SPEED, "saying something cut its fall short"
+        c.ask("Still there?", [("Yes", None)])
+        assert c.target is None and abs(c.y - (600 - c.SIZE - 6)) < 1, "poked mid-fall, it hangs in mid-air"
+        c.react("hop", "old news", keep=0.01); assert c.queued; time.sleep(0.02)
+        c.until = time.monotonic() + 99; c._idle(); assert not c.queued and c.text == "Still there?", "old news waited and was said late"
+        c.close_question(); del c.size, c.list_box; c.__dict__.update(had)
+        c.x, c.y = tl.cat_spot("floor", *c.size(), c.SIZE, c.rng, inset=c.inset); c.spot = "floor"
+        real_menu, c.on_menu = c.on_menu, lambda x, y: None
+        c.spot = "leaving"; c._door_begin("out", c.x, 1); c._menu(5, 5); c.on_menu = real_menu
+        assert not c.door and not c.gone and c.spot == "floor", "it left by its door with its menu open"
+        c._door_begin("out", c.x, 1); c._door_step(c.door["t"] + 9); assert c.gone
+        c.wander("beside"); assert c.spot == "away" and c.target is None, "sent walking while it's out by its door"
+        c.spot = "beside"; c.away_until = 0; c._idle()       # (whatever it was told meanwhile)
+        assert c.door and c.door["way"] == "in", "out by its door and told to go elsewhere, it never comes back"
+        c._door_step(c.door["t"] + 9); assert not c.gone and c.area.get_can_target() and c.spot == "floor"
+        clock, c.now = c.now, lambda: DT(2026, 11, 25, 23, 30)                            # shown at night: it
+        c.awake_until = c.nap_until = 0; c.set_visible(False); c.was_asleep, c.rest = False, "melt"   # rests from the
+        c.set_visible(True); c.start()                                                     # first frame
+        assert c.rest in ("sprite", "belly"), ("shown at night, it's the archived look at first", c.rest, c.asleep())
+        c.anims = []; assert c._pose_now().get("sprite", "").startswith(("byte-sleep-", "byte-15", "byte-16")), c._pose_now()
+        c.wake(); c.now = clock; c.awake_until = 0; c.anims = []; c.queued, c.keep_until = [], 0; c.next_talk = c.next_move = time.monotonic() + 40
         gs.set_property("gtk-enable-animations", anim)
         w.cat.visit(w.rows[0])
         assert w.cat.spot == "row", w.cat.spot
@@ -1476,7 +1663,18 @@ def act(app):
         assert sum(1 for s in w.sessions if s.get("star")) == 5 and "collector" in w._badges(), w._badges()
 
         EditDialog = tl.EditDialog(w, None, lambda e: None)
+        tips, todo = set(), [EditDialog]                 # the Type row and the login switch say what they do
+        while todo:
+            x = todo.pop(); tips.add(x.get_tooltip_text() or ""); k = x.get_first_child()
+            while k: todo.append(k); k = k.get_next_sibling()
+        assert any(t.startswith("An agent session") for t in tips) and any("not at power-on" in t for t in tips), tips
         EditDialog.destroy()
+        class MB(Gtk.MenuButton):                        # (a stand-in: a real menu can't open off screen)
+            on = False
+            def get_active(self): return self.on
+        mb = tl.quiet_tip(MB(tooltip_text="Menu"))       # no tooltip over its own open menu
+        mb.on = True; mb.notify("active"); assert not mb.get_has_tooltip(), "a menu button's tooltip covers its open menu"
+        mb.on = False; mb.notify("active"); assert mb.get_has_tooltip() and mb.get_tooltip_text() == "Menu"
         odd = tl.EditDialog(w, {"name": "x", "folder": "some/dir", "kind": "aider"}, lambda e: None)
         assert odd.kind.get_selected() == 0, "an unknown kind opens as the first one"
         assert not odd.save_btn.get_sensitive(), "a relative folder can't be saved"

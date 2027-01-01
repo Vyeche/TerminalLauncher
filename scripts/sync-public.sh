@@ -26,13 +26,22 @@ git -C "$REPO" archive --format=tar HEAD | tar -x -C "$TMP"
 
 WORDS="$REPO/.private-words"
 if [ -s "$WORDS" ]; then
-  pats="$(grep -v '^[[:space:]]*#' "$WORDS" | grep -v '^[[:space:]]*$' | paste -sd'|' -)"
-  if [ -n "$pats" ]; then
-    if hits="$(grep -rIilE -- "$pats" "$TMP")"; then
+  # (|| true: a file with only comments has no pattern lines, and that must not stop the script silently)
+  pats="$({ grep -v '^[[:space:]]*#' "$WORDS" || true; } | { grep -v '^[[:space:]]*$' || true; } | paste -sd'|' -)"
+  if [ -z "$pats" ]; then
+    echo "note: .private-words has no patterns, so nothing was checked for private words" >&2
+  else
+    # grep: 0 = found, 1 = not found, anything else = it couldn't look (a pattern that isn't a valid
+    # regex): that must stop the copy too, never count as "nothing found"
+    hits="$(grep -rIilE -- "$pats" "$TMP")" && rc=0 || rc=$?
+    if [ "$rc" -eq 0 ]; then
       echo "Private words found; nothing copied:" >&2; sed "s|$TMP/|  |" <<< "$hits" >&2; exit 1
+    elif [ "$rc" -ne 1 ]; then
+      echo "A pattern in .private-words isn't a valid grep -E pattern; nothing copied." >&2; exit 1
     fi
-    if [ -n "$MSG" ] && grep -qiE -- "$pats" <<< "$MSG"; then
-      echo "Private words in the commit message; nothing copied." >&2; exit 1
+    if [ -n "$MSG" ]; then
+      grep -qiE -- "$pats" <<< "$MSG" && rc=0 || rc=$?
+      [ "$rc" -eq 1 ] || { echo "Private words in the commit message; nothing copied." >&2; exit 1; }
     fi
   fi
 else
