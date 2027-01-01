@@ -24,6 +24,9 @@ log in**.
 it still shows Byte as a cat): Byte roaming the window, favorites, badges, ticking and opening, adding an entry and
 dragging rows, on a made-up list. The sounds and the music are the launcher's own.
 
+**On the blog:**
+[Byte gets a makeover (and a little door)](https://vyechi.com/2026/11/30/byte-gets-a-makeover-and-a-little-door/).
+
 **More:** the [wiki](https://github.com/Vyeche/TerminalLauncher/wiki) has a page for each part
 ([Getting started](https://github.com/Vyeche/TerminalLauncher/wiki/Getting-Started),
 [Troubleshooting](https://github.com/Vyeche/TerminalLauncher/wiki/Troubleshooting)).
