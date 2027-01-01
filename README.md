@@ -167,7 +167,7 @@ have to look after it; it just keeps you company:
   or Claude, omp, opencode, Codex or Antigravity being done in a tab. It asks only the launcher's own kitty window,
   read-only, and shows only a command's name, like `npm test`, never its arguments.
 - **Badges:** twelve little quests to find, like your first star, opening 25 terminals, opening one
-  before 7 in the morning or after 11 at night, trying all three **Open in** choices, and one secret.
+  between 5 and 7 in the morning or between 11 at night and 5, trying all three **Open in** choices, and one secret.
   Earning one plays a small sparkle and Byte cheers. **☰ → Badges…** shows what you've found and
   hints at the rest (Byte's tooltip shows the count).
 

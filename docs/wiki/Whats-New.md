@@ -16,6 +16,13 @@ launcher (see [Installing](Installing#updating)).
   too instead of stopping the app.
 - **When kitty is busy** and doesn't answer in time, the launcher says so instead of opening a
   second kitty window.
+- **In a narrow window** the title stays readable: **Add** and **Folder…** shrink to their icons.
+- **Point at Byte's bubble** and it goes nearly see-through, so you can read the row under it.
+- **Night owl** now covers 11 at night to 5 in the morning, and **Early bird** 5 to 7 (opening a
+  terminal at 1 in the morning used to count as early).
+- **A name that's already taken** gets a hint when you add or edit an entry.
+- **While you search,** **⋮** no longer offers Move up / Move down, and the open button is off when
+  nothing matches (**▾** still has **Open favorites**).
 - The **☰**, **▾** and **⋮** buttons no longer show their tooltip over their own open menu.
 
 ## 2026-12-31

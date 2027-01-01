@@ -64,6 +64,9 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
   ticks stay as they are, and it's never saved. It never looks at session IDs. While searching, nothing
   acts on rows you can't see unless they're ticked: with nothing ticked, the top button opens the ones shown.
   The one exception is Open favorites, which always opens every favorite (`_open_many(favorites=True)`).
+- **Narrow windows:** under `NARROW` px (the app, without Byte's border) Add and Folder… show only
+  their icons (`_fit_header`, from the surface's `layout` signal), so the title isn't cut off. The
+  pointer on Byte's bubble makes it see-through (`_step_aside`), never a question's.
 - **Sounds, animations and tips stay subtle.** Sounds are made in code (`SOUNDS`, peak `SOUND_PEAK`),
   short and quiet, never with `--dry-run`, and off with ☰ → Sounds or the desktop's event-sounds
   switch. Animations are CSS in `APP_CSS` and skipped when the desktop turns animations off. A tip
