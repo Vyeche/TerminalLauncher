@@ -25,6 +25,9 @@ TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 git -C "$REPO" archive --format=tar HEAD | tar -x -C "$TMP"
 
 WORDS="$REPO/.private-words"
+if [ -s "$WORDS" ] && [ ! -r "$WORDS" ]; then
+  echo ".private-words can't be read, so nothing was checked; nothing copied." >&2; exit 1
+fi
 if [ -s "$WORDS" ]; then
   # (|| true: a file with only comments has no pattern lines, and that must not stop the script silently)
   pats="$({ grep -v '^[[:space:]]*#' "$WORDS" || true; } | { grep -v '^[[:space:]]*$' || true; } | paste -sd'|' -)"

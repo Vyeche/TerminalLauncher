@@ -1986,7 +1986,7 @@ def busy_cmd(cmd):
 
 _CMD_WRAPPERS = ("sudo", "env", "time", "nice", "command", "exec")
 _WRAPPER_VALUE_OPTS = {"sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t"}, "nice": {"-n"},
-                       "env": {"-u", "-C", "-S"}, "exec": {"-a"}, "time": {"-o", "-f"}}   # their options that take a value
+                       "env": {"-u", "-C"}, "exec": {"-a"}, "time": {"-o", "-f"}}   # their options that take a value
 _SHELL_WORDS = {"if", "then", "else", "elif", "fi", "while", "until", "for", "do", "done", "case", "esac",
                 "{", "}", "(", ")", "!"}
 
@@ -2019,7 +2019,7 @@ def short_cmd(cmdline):
                 part = part[1:]
             elif "=" in w and not w.startswith("-"):
                 part = part[1:]
-            elif wrapper and w.startswith("--") and w != "--" and "=" not in w:
+            elif wrapper and ((w.startswith("--") and w != "--" and "=" not in w) or (wrapper == "env" and w.startswith("-S"))):
                 part = []                         # a long option that may take a value: no guessing,
             elif wrapper and w.startswith("-"):   # or an argument could be shown as the program
                 part = part[2:] if w in _WRAPPER_VALUE_OPTS.get(wrapper, ()) else part[1:]
@@ -3277,7 +3277,9 @@ class Cat:
                     self.play("blink", 0.18)
                 return True
         if self.queued and now >= self.keep_until:    # what it couldn't say during a question (a badge,
-            self.react(*self.queued.pop(0)[:3], keep=True)   # a tip), or a second badge: one at a time
+            q = self.queued.pop(0)                    # a tip), or a second badge: one at a time
+            self.react(*q[:3], keep=True)
+            self.next_talk = max(self.next_talk, now + q[2])   # (its own chatter doesn't talk over it)
         if self.spot != "away" and not self.target and (self.x > w - self.SIZE * 0.4 or self.y > h - self.SIZE + 2) \
                 and self.spot != "peek":
             self.wander("floor")                      # the window got smaller: back inside
@@ -3382,7 +3384,12 @@ class Cat:
         line has only just appeared, it waits its turn (`queued`, said from `_idle`) instead of being lost."""
         now = time.monotonic()
         if keep and self.visible and (self.asking or now < self.keep_until):
-            self.queued = (self.queued + [(move, text, hold, None if keep is True else now + keep)])[-4:]
+            self.queued.append((move, text, hold, None if keep is True else now + keep))
+            while len(self.queued) > 4:               # too many: the ones that go stale go first, and a
+                old = next((q for q in self.queued if q[3] is not None), None)   # line said only once
+                if old is None and len(self.queued) <= 12:                       # (a badge) is kept
+                    break
+                self.queued.remove(old or self.queued[0])
             return
         if keep:
             self.keep_until = now + min(hold, 4)
@@ -4635,9 +4642,10 @@ class Window(Adw.ApplicationWindow):
                 self._toast("Nothing to open: the search found nothing")
             return
         switched = []
+        missing = [s for s in picked if not folder_ok(s["folder"])]   # these can't open; the rest still do
         if self.mode == "kitty":
             errs = kitty_attach(picked, switched)
-            picked, tags = [s for s in picked if not any(s is x for x in switched)], set()
+            picked, tags = [s for s in picked if not any(s is x for x in switched + missing)], set()
             for s in list(picked):                        # the same saved session twice: it opened once
                 tag = session_tag(s)
                 if tag and tag in tags:
@@ -4650,9 +4658,9 @@ class Window(Adw.ApplicationWindow):
         if errs:
             errs.sort(key=lambda e: e.startswith("Folder not found"))   # the reason nothing opened, first
             self._toast(errs[0] if len(errs) == 1 else f"{errs[0]} (and {len(errs) - 1} more)")
-            if not all(e.startswith("Folder not found") for e in errs):
-                return                                    # the terminal itself failed: nothing opened
-            picked = [s for s in picked if folder_ok(s["folder"])]   # the rest did open: they count
+            if len(errs) != len(missing):                 # more than the missing folders went wrong (the
+                return                                    # terminal itself failed): nothing is counted
+            picked = [s for s in picked if not any(s is m for m in missing)]   # the rest did open: they count
             if not picked:
                 return
         n = len(picked)

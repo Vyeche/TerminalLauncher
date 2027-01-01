@@ -461,7 +461,8 @@ for a, b in [("sudo -u bob apt upgrade", "apt upgrade"), ("nice -n 10 make", "ma
              ("for f in *; do cargo build; done", "cargo build"), ("make && FOO=1", "make"), ("FOO=1", ""), ("npm run build -- --watch", "npm run build"),
              ("sudo apt upgrade -y", "apt upgrade"), ("cd app && make test | tee log", "make test"), ("env -i A=1 git push", "git push"), ("", ""),
              ("sudo -n rm notes/client.txt", "rm"), ("sudo -n apt upgrade", "apt upgrade"), ("time -p make test", "make test"),
-             ("sudo --user bob apt upgrade", ""), ("exec -a nm prog x", "prog"), ("cd app && sudo -s", "")]:   # never an argument
+             ("sudo --user bob apt upgrade", ""), ("exec -a nm prog x", "prog"), ("cd app && sudo -s", ""),
+             ('env -S "printf %s" PRIVATEVALUE', "")]:   # never an argument
     assert tl.short_cmd(a) == b, (a, tl.short_cmd(a))
 json.dump([{"name": 7, "folder": T + "/p", "kind": "codex", "session": 123, "autostart": True},
            {"name": "c", "folder": T + "/p", "kind": "command", "command": 5, "autostart": True},
@@ -1201,6 +1202,14 @@ def act(app):
         opened.clear(); w._open_many()
         assert len(opened) == 5 and all(s.get("opens") == 1 for s in w.sessions[:-1]) and not gone.get("opens"), \
             ("one folder was missing, so the ones that opened weren't counted", opened, w.sessions)
+        for s in w.sessions: s.pop("opens", None)       # kitty: a missing folder's twin session still counts
+        twin = dict(gone, kind="claude", session="same"); gone.update(kind="claude", session="same"); twin["folder"] = home
+        w.sessions.append(twin); w._rebuild(); real_ka, w.mode = tl.kitty_attach, "kitty"
+        tl.kitty_attach = lambda entries, switched=None: ["Folder not found: " + gone["folder"]]
+        w._open_many(); assert twin.get("opens") == 1 and not gone.get("opens"), (twin, gone)
+        tl.kitty_attach = lambda entries, switched=None: ["Folder not found: x: kitty said no"]   # not a missing folder
+        w.sessions.remove(gone); w._rebuild(); w._open_many(); assert twin.get("opens") == 1, "a launch that failed was counted"
+        tl.kitty_attach, w.mode = real_ka, "windows"; w.sessions.remove(twin); w.sessions.append(gone); w._rebuild()
         w._award = real_award; tl.launch = lambda s: opened.append(s["name"])
         w.sessions.remove(gone); w._rebuild()
         slash = []; d = tl.EditDialog(w, {"name": "", "folder": "/", "kind": "terminal"}, slash.append); d._save(None)
@@ -1460,6 +1469,11 @@ def act(app):
         c.close_question(); c._idle(); assert c.text == "first" and not c.queued, c.text
         c.react("badge", "second", keep=True); assert c.text == "first" and len(c.queued) == 1, "a second badge wiped the first"
         c.keep_until = 0; c._idle(); assert c.text == "second", c.text
+        c.ask("Busy?", [("Yes", None)]); c.next_talk = 0          # its own chatter never talks over a kept line,
+        for k in range(6): c.react("badge", f"badge {k}", keep=True)   # and badges aren't dropped when many wait
+        c.react("hop", "news", keep=60); assert len(c.queued) == 6 and all(q[3] is None for q in c.queued), c.queued
+        c.close_question(); c.keep_until = 0; c._idle(); assert c.text == "badge 0", ("chatter talked over a badge", c.text)
+        c.queued, c.keep_until, c.next_talk = [], 0, time.monotonic() + 999
         had = {k: c.__dict__[k] for k in ("size", "list_box") if k in c.__dict__}
         c.size, c.list_box = (lambda: (900, 600)), (lambda: None)   # (the window isn't on screen here: a made-up size)
         c.keep_until = 0; c.held = True; c.x, c.y = 450, 100; c.drop()
