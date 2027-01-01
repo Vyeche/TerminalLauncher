@@ -29,6 +29,7 @@ import base64
 import contextlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -80,6 +81,9 @@ class Session:
             with contextlib.suppress(BaseException):
                 self.r.close()
         self.r = None
+        if self.work:                                # its throwaway home goes with it
+            shutil.rmtree(self.work, ignore_errors=True)
+            self.work = None
 
     def state(self):
         st = dict(self.need().cat_state())
@@ -413,7 +417,15 @@ def serve():
         for line in sys.stdin:
             if not line.strip():
                 continue
-            req = json.loads(line)
+            try:                                     # a line that isn't a request gets an error back,
+                req = json.loads(line)               # and the server keeps going
+            except ValueError:
+                send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
+                continue
+            if not isinstance(req, dict) or not isinstance(req.get("params") or {}, dict):
+                send({"jsonrpc": "2.0", "id": req.get("id") if isinstance(req, dict) else None,
+                      "error": {"code": -32600, "message": "Invalid Request"}})
+                continue
             mid, method, params = req.get("id"), req.get("method"), req.get("params") or {}
             if mid is None:                          # a notification: nothing to answer
                 continue

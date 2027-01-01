@@ -74,28 +74,71 @@ def _migrate_old_config():
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
     for name in ("sessions.json", "settings.json"):
         old = OLD_CONFIG.with_name(name)
-        if old.exists():
-            shutil.copy2(old, CONFIG.with_name(name))
+        if old.exists() and not CONFIG.with_name(name).exists():   # never over a newer file (a list
+            shutil.copy2(old, CONFIG.with_name(name))              # moved away leaves newer settings)
 
 
 LOAD_PROBLEMS = {}   # file name -> what went wrong reading it (the window says so once)
 NO_SAVE = set()      # files that couldn't be read or copied: never written over this run
 
 
-def _keep_broken(path, why):
+def _keep_broken(path, why, said="couldn't be read"):
     """A file that isn't valid JSON (a hand edit with a stray comma) is copied to NAME.broken before
-    anything is saved over it, so nothing in it is lost."""
+    anything is saved over it, so nothing in it is lost. Also (`said`) a list with entries that have
+    to be left out."""
     print(f"terminal-launcher: can't read {path}: {why}", file=sys.stderr)
     if READ_ONLY:
-        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read"
+        LOAD_PROBLEMS[path.name] = f"{path.name} {said}"
         return
     try:
         shutil.copy2(path, path.with_name(path.name + ".broken"))
-        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be read, so a copy was kept as {path.name}.broken"
+        LOAD_PROBLEMS[path.name] = f"{path.name} {said}, so a copy was kept as {path.name}.broken"
     except OSError:   # no copy: then nothing may be saved over it either
         NO_SAVE.add(path.name)
-        LOAD_PROBLEMS[path.name] = (f"{path.name} couldn't be read or copied, so changes to it aren't "
+        LOAD_PROBLEMS[path.name] = (f"{path.name} {said} and couldn't be copied, so changes to it aren't "
                                     "saved until it's fixed")
+
+
+SAVE_FAILED = []     # the window's hook: called (no arguments) when a file couldn't be written
+
+
+def _write_file(path, text):
+    """Write a settings or list file whole or not at all (a full disk can't leave half a file), and
+    never raise: the window still opens, the log and a banner say the change wasn't saved."""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        real = path.resolve()                     # a settings file that's a link (dotfiles) stays one
+        tmp = real.with_name(real.name + ".tmp")
+        tmp.write_text(text)
+        tmp.replace(real)
+        return True
+    except OSError as e:
+        log(f"couldn't save {path}: {e}")
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        LOAD_PROBLEMS[path.name] = f"{path.name} couldn't be saved ({e.strerror or e}), so your latest change to it isn't saved"
+        for hook in SAVE_FAILED:
+            hook()
+        return False
+
+
+def _as_text(entry):
+    """A hand-edited list may hold a number (or anything) where text belongs: as text, so one odd
+    entry can't stop the others from opening. An odd type opens as the default agent."""
+    for key in ("name", "folder", "session", "command"):
+        if entry.get(key) is not None and not isinstance(entry[key], str):
+            entry[key] = str(entry[key])
+    if not isinstance(entry.get("kind", ""), str):
+        entry["kind"] = "claude"
+    if "opens" in entry and type(entry["opens"]) is not int:
+        try:
+            entry["opens"] = max(0, int(entry["opens"]))
+        except (TypeError, ValueError, OverflowError):
+            entry["opens"] = 0
+    return entry
 
 
 def load_sessions():
@@ -103,7 +146,13 @@ def load_sessions():
     try:
         data = json.loads(CONFIG.read_text())
         if isinstance(data, list):
-            return [d for d in data if isinstance(d, dict) and d.get("folder")]
+            good = [_as_text(d) for d in data if isinstance(d, dict) and d.get("folder")
+                    and isinstance(d["folder"], (str, int, float))]
+            left_out = len(data) - len(good)
+            if left_out and not READ_ONLY:    # a typo in a hand edit: the next save would erase them
+                _keep_broken(CONFIG, f"{left_out} entries without a folder",
+                             f"has {left_out} entr{'y' if left_out == 1 else 'ies'} without a folder (left out)")
+            return good
         _keep_broken(CONFIG, "not a list")
     except FileNotFoundError:
         save_sessions(DEFAULTS)
@@ -116,11 +165,8 @@ def load_sessions():
 def save_sessions(sessions):
     if READ_ONLY or CONFIG.name in NO_SAVE:   # only looking, or unreadable and not copied (_keep_broken)
         return
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    tmp = CONFIG.with_suffix(".tmp")
-    tmp.write_text(json.dumps(sessions, indent=2) + "\n")
-    tmp.replace(CONFIG)
-    sync_autostart(sessions)
+    if _write_file(CONFIG, json.dumps(sessions, indent=2) + "\n"):
+        sync_autostart(sessions)
 
 
 def desktop_string(value):
@@ -161,8 +207,11 @@ def _sync_autostart(sessions):
                 f"Comment=Opens the terminals marked \"Start when I log in\" in {APP_NAME}\n"
                 f"Exec=python3 {desktop_quote(str(script))} --autostart\nIcon={desktop_string(str(script.parent / 'assets' / 'terminal-launcher.svg'))}\n"
                 "Terminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n")
-    if AUTOSTART.exists() and AUTOSTART.read_text() == text:
-        return
+    try:
+        if AUTOSTART.exists() and AUTOSTART.read_text() == text:
+            return
+    except ValueError:   # not text at all (damaged): written again below
+        pass
     AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
     AUTOSTART.write_text(text)
 
@@ -359,15 +408,19 @@ _KITTY_APP = next((p for p in (Path.home() / ".local" / "kitty.app" / "bin" / "k
 KITTY = str(_KITTY_APP) if _KITTY_APP else (shutil.which("kitty") or "kitty")
 
 
+KITTY_BUSY = "busy"       # `_kitty_ls`: the window is there, but slow to answer
 KITTY_TAG = "tl_entry"   # the kitty user variable a tab's saved session is tagged with (`session_tag`)
 
 
 def _kitty_ls():
-    """What the launcher's kitty window reports (`kitty @ ls`, read-only), or None if it isn't open."""
+    """What the launcher's kitty window reports (`kitty @ ls`, read-only), None if it isn't open, or
+    KITTY_BUSY if it's there but didn't answer in time (never a reason to start a second one)."""
     try:
         r = subprocess.run([KITTY, "@", "--to", KITTY_SOCK, "ls"], capture_output=True, timeout=3)
         return json.loads(r.stdout or b"[]") if r.returncode == 0 else None
-    except (OSError, ValueError, subprocess.TimeoutExpired):
+    except subprocess.TimeoutExpired:
+        return KITTY_BUSY
+    except (OSError, ValueError):
         return None
 
 
@@ -407,6 +460,10 @@ def kitty_attach(entries, switched=None):
     if not ok:
         return errs or ["Nothing to open"]
     data = _kitty_ls()
+    if data == KITTY_BUSY:
+        return errs + ["kitty is busy and didn't answer; try again in a moment"]
+    if data is None:
+        _KITTY_STARTING.clear()                   # no kitty window at all: nothing is "still starting"
     running, fresh, found = kitty_tagged(data), [], []
     now = time.monotonic()
     for t in [t for t, when in _KITTY_STARTING.items() if now - when >= 8]:
@@ -505,13 +562,12 @@ def save_setting(key, value):
     if SETTINGS.name in NO_SAVE:
         return
     s[key] = value
-    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
-    SETTINGS.write_text(json.dumps(s) + "\n")
+    _write_file(SETTINGS, json.dumps(s) + "\n")
 
 
 def load_mode():
     m = load_settings().get("open_mode")
-    return m if m in MODES else "tabs"
+    return m if isinstance(m, str) and m in MODES else "tabs"
 
 
 def save_mode(mode):
@@ -538,7 +594,7 @@ def load_monitor():
     if IS_MAC:   # it presses COSMIC's shortcut through /dev/uinput: Linux only
         return ""
     m = load_settings().get("move_to_monitor") or ""
-    return m if m in dict(MONITOR_ROWS) else ""
+    return m if isinstance(m, str) and m in dict(MONITOR_ROWS) else ""
 
 
 def press_move_shortcut(direction, still_focused=lambda: True):
@@ -1928,6 +1984,13 @@ def busy_cmd(cmd):
     return any(b in words or cmd.endswith(b) for b in WATCH_BUSY)
 
 
+_CMD_WRAPPERS = ("sudo", "env", "time", "nice", "command", "exec")
+_WRAPPER_VALUE_OPTS = {"sudo": {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t"}, "nice": {"-n"},
+                       "env": {"-u", "-C"}, "exec": {"-a"}, "time": {"-o", "-f"}}   # their options that take a value
+_SHELL_WORDS = {"if", "then", "else", "elif", "fi", "while", "until", "for", "do", "done", "case", "esac",
+                "{", "}", "(", ")", "!"}
+
+
 def short_cmd(cmdline):
     """'npm run build -- --watch' → 'npm run build'; 'sudo apt upgrade -y' → 'apt upgrade';
     'cd app && make test | tee log' → 'make test' (the last command of a chain, the first of a pipe).
@@ -1944,11 +2007,27 @@ def short_cmd(cmdline):
             chain.append([])
         else:
             chain[-1].append(t)
-    words = next((c for c in reversed(chain) if c), [])
-    if "|" in words:
-        words = words[:words.index("|")]
-    while words and (words[0] in ("sudo", "env", "time", "nice", "command", "exec") or "=" in words[0]):
-        words = words[1:]
+    words = []
+    for part in reversed(chain):                  # the last part that names a program: not a lone
+        if "|" in part:                           # `fi` or `done`, nor one that only sets a variable
+            part = part[:part.index("|")]
+        wrapper = None
+        while part:
+            w = part[0]
+            if w in _CMD_WRAPPERS or (w in _SHELL_WORDS and not wrapper):
+                wrapper = w if w in _CMD_WRAPPERS else wrapper
+                part = part[1:]
+            elif "=" in w and not w.startswith("-"):
+                part = part[1:]
+            elif wrapper and ((w.startswith("--") and w != "--" and "=" not in w) or (wrapper == "env" and w.startswith("-S"))):
+                part = []                         # a long option that may take a value: no guessing,
+            elif wrapper and w.startswith("-"):   # or an argument could be shown as the program
+                part = part[2:] if w in _WRAPPER_VALUE_OPTS.get(wrapper, ()) else part[1:]
+            else:                                 # (the wrapper's own options: sudo -u bob, nice -n 10)
+                break
+        if part or wrapper:                       # (`sudo -s` names no program: not the command before it)
+            words = part
+            break
     if not words:
         return ""
     prog = os.path.basename(words[0])[:24]
@@ -2017,7 +2096,8 @@ def watch_events(prev, cur, now):
             # a command finished (or a quick one started and finished between two looks)
             took, status = (now - p.get("since", now)) if not p["prompt"] else 0, c["status"]
             if status == 127:
-                events.append(("fail", "oops", f"{cmd.split()[0]} isn't a command here. A typo?", False))
+                events.append(("fail", "oops", f"{c['cmd'].split()[0]} isn't a command here. A typo?" if c["cmd"]
+                               else "That isn't a command here. A typo?", False))
             elif status not in (0, None):
                 c["failed"] = cmd
                 if took >= 3 or busy_cmd(cmd):
@@ -2121,6 +2201,30 @@ def row_subtitle(entry):
     return f"{short_path(entry['folder'])}  ·  {what}"
 
 
+def quiet_tip(button):
+    """A menu button (or a split button's ▾) shows no tooltip while its own menu is open: the pointer
+    is still on it then, and the tooltip would cover the menu's first item. Returns the button."""
+    inner, todo = None, [button]
+    while todo and inner is None:
+        w = todo.pop()
+        if isinstance(w, Gtk.MenuButton):
+            inner = w
+        else:
+            c = w.get_first_child()
+            while c:
+                todo.append(c)
+                c = c.get_next_sibling()
+    if inner is not None:
+        def toggled(*_):
+            for w in (button, inner):
+                w.set_has_tooltip(not inner.get_active() and bool(w.get_tooltip_text()))
+        inner.connect("notify::active", toggled)
+    return button
+
+
+EDITED_KEYS = ("name", "folder", "kind", "session", "command", "autostart")   # an entry's keys the dialog owns
+
+
 class EditDialog(Adw.Window):
     def __init__(self, parent, entry, on_save):
         super().__init__(transient_for=parent, modal=True,
@@ -2145,7 +2249,8 @@ class EditDialog(Adw.Window):
 
         what = Adw.PreferencesGroup(title="What should it open?")
         self.what_group = what
-        self.kind = Adw.ComboRow(title="Type", model=Gtk.StringList.new([k[1] for k in KINDS]))
+        self.kind = Adw.ComboRow(title="Type", model=Gtk.StringList.new([k[1] for k in KINDS]),
+                                 tooltip_text="An agent session, a plain terminal in a folder, or a command to run")
         kinds = [k[0] for k in KINDS]   # an unknown kind opens like _inner runs it: as Claude
         self.kind.set_selected(kinds.index(entry.get("kind") if entry.get("kind") in kinds else "claude"))
         self.kind.connect("notify::selected", lambda *_: self._kind_changed())
@@ -2187,7 +2292,8 @@ class EditDialog(Adw.Window):
         self.autostart = Adw.SwitchRow(
             title="Start when I log in", active=bool(entry.get("autostart")),
             subtitle="Opens this automatically each time you log in to the PC, the way the launcher "
-                     "is set to open (Open in).")
+                     "is set to open (Open in).",
+            tooltip_text="Off unless you turn it on. It runs when you log in, not at power-on.")
         startup.add(self.autostart)
         page.add(startup)
 
@@ -2268,7 +2374,7 @@ class EditDialog(Adw.Window):
         if not folder or (k == "command" and not self.command.get_text().strip()):
             self._validate()
             return
-        e = {"name": self.name.get_text().strip() or Path(os.path.expanduser(folder)).name,
+        e = {"name": self.name.get_text().strip() or Path(os.path.expanduser(folder)).name or folder,   # ("/" has no last part)
              "folder": folder, "kind": k}
         if self.autostart.get_active():
             e["autostart"] = True
@@ -2377,6 +2483,8 @@ class Cat:
         self.awake_until = 0.0     # "Wake up" at night: awake until then
         self.was_asleep = False    # (to stretch when it wakes up)
         self.rest = "melt"         # how it rests while asleep: "melt" (flat) or "lie" (on its side)
+        self.queued = []           # (move, text, hold, say by): lines that mustn't be lost, waiting their turn
+        self.keep_until = 0.0      # until then, the line that's up isn't replaced by another kept one
         self.slept_at = 0.0
         self.door = None           # leaving or coming back by its little door (see _door_begin)
         self.gone = False          # it went out by the door: not drawn, takes no clicks
@@ -2517,6 +2625,8 @@ class Cat:
 
     def wander(self, kind=None, side=None, avoid=None):
         """Go somewhere: a kind of spot from cat_spot(), or one picked at random (avoid: see cat_spot)."""
+        if self.gone or self.door:                   # out by its door (or at it): it comes back by one,
+            return                                   # and only `come_back` may move it from there
         w, h = self.size()
         if kind is None:
             r = self.rng.random()
@@ -2633,6 +2743,18 @@ class Cat:
         self.spot = "floor"
         self._relayout()
 
+    def _stay_in(self, land=False):
+        """On its way out (walking to its door, or going through it): it stays after all. land: it's
+        about to stand still (a question, its menu), so a fall ends on the floor at once and it's
+        never left hanging in mid-air."""
+        if self.spot == "leaving" or (self.door and self.door["way"] == "out"):
+            self._door_cancel()
+            self.target, self.path = None, []
+        if land and self.target and self.speed != CAT_SPEED:
+            self.x, self.y = self.target
+            self.target, self.path, self.speed = None, [], CAT_SPEED
+            self._relayout()
+
     def come_back(self, side=None):
         """From outside: by its door if there's one (it opens on the far side from where it left, and
         Byte walks out); without animations, or when it went off the edge, appear just past the edge
@@ -2674,6 +2796,8 @@ class Cat:
         """Go and sit beside a row (in the margin when there's room, else on the floor below it)."""
         if not self.visible or widget is None or self.stay or self.door:
             return
+        if self.asking or self.held or self.menu_open:   # it stays put for its question, its menu, your hand
+            return
         ok, b = widget.compute_bounds(self.overlay)
         if not ok:
             return
@@ -2691,8 +2815,8 @@ class Cat:
         self.back_at = time.monotonic() + 15
 
     def on_scroll(self):
-        if self.spot == "row":                       # the row moved away under it
-            self.wander("floor")
+        if self.spot == "row" and not (self.asking or self.held or self.menu_open):
+            self.wander("floor")                     # the row moved away under it
 
     def _on_drag(self, gesture, dx, dy):
         if not self.held:
@@ -2763,6 +2887,7 @@ class Cat:
     def _menu(self, x, y):
         self._cancel_scoot()
         if self.on_menu and not self.held:
+            self._stay_in(land=True)
             self.on_menu(x, y)
 
     def _arm_scoot(self):
@@ -2873,6 +2998,7 @@ class Cat:
         self.close_question()
         if self.spot == "away":
             self.come_back()
+        self._stay_in(land=True)
         self._set_text(text, True)
         for label, cb in choices:
             b = Gtk.Button(label=label, css_classes=["pill", "small"] + (["suggested-action"] if cb and not
@@ -3134,12 +3260,15 @@ class Cat:
         if self.held or self.menu_open or self.door:  # carried, its menu open, or at its door: stay put
             self._fade_bubble(now)
             return True
+        if self.gone and self.spot != "away":         # out, whatever it was told meanwhile: it comes back
+            self.spot = "away"
         asleep = self.asleep()
         if asleep and not self.was_asleep:            # falling asleep: it rests one of two ways
             self.rest, self.slept_at = self._rest_kind(), now
         elif self.was_asleep and not asleep and not self.gone:
             self.play("stretch", 1.8)                 # waking up: a big stretch
         self.was_asleep = asleep
+        self.queued = [q for q in self.queued if q[3] is None or now < q[3]]   # (old news isn't said late)
         if self.asking:                               # a question is up: stay put and quiet
             if now > self.until:
                 self.close_question()
@@ -3147,6 +3276,10 @@ class Cat:
                 if not self.asleep() and self.rng.random() < 0.22:
                     self.play("blink", 0.18)
                 return True
+        if self.queued and now >= self.keep_until:    # what it couldn't say during a question (a badge,
+            q = self.queued.pop(0)                    # a tip), or a second badge: one at a time
+            self.react(*q[:3], keep=True)
+            self.next_talk = max(self.next_talk, now + q[2])   # (its own chatter doesn't talk over it)
         if self.spot != "away" and not self.target and (self.x > w - self.SIZE * 0.4 or self.y > h - self.SIZE + 2) \
                 and self.spot != "peek":
             self.wander("floor")                      # the window got smaller: back inside
@@ -3201,6 +3334,8 @@ class Cat:
     def start(self):
         if not any(t[0] == "idle" for t in self.timers):
             self.timers.append(("idle", GLib.timeout_add(1000, self._idle)))
+        if self.asleep() and not self.was_asleep:     # shown at night: resting from the first frame (the
+            self.rest, self.slept_at, self.was_asleep = self._rest_kind(), time.monotonic(), True   # idle check is a second away)
         if self.target:                               # it was sent somewhere while hidden
             self._ensure_frames()
 
@@ -3228,6 +3363,7 @@ class Cat:
         self.anims = []
         self.target = None
         self.path = []
+        self.queued = []
         self._cancel_scoot()
 
     def get_visible(self):
@@ -3241,13 +3377,26 @@ class Cat:
         if not on:
             self.stop()
 
-    def react(self, move, text, hold=8):
-        """Say `text` with a little move. From outside it comes back first, so nothing is missed."""
+    def react(self, move, text, hold=8, keep=False):
+        """Say `text` with a little move. From outside it comes back first, so nothing is missed.
+        keep=True for a line that's said once ever (a badge, a tip), or a number of seconds for one
+        that matters only for that long (an agent is done): while a question is up, or another kept
+        line has only just appeared, it waits its turn (`queued`, said from `_idle`) instead of being lost."""
+        now = time.monotonic()
+        if keep and self.visible and (self.asking or now < self.keep_until):
+            self.queued.append((move, text, hold, None if keep is True else now + keep))
+            while len(self.queued) > 4:               # too many: the ones that go stale go first, and a
+                old = next((q for q in self.queued if q[3] is not None), None)   # line said only once
+                if old is None and len(self.queued) <= 12:                       # (a badge) is kept
+                    break
+                self.queued.remove(old or self.queued[0])
+            return
+        if keep:
+            self.keep_until = now + min(hold, 4)
         if self.spot == "away":
             self.come_back()
-        elif self.spot == "leaving" or (self.door and self.door["way"] == "out"):
-            self._door_cancel()                       # on its way out: it stays to say it
-            self.target, self.path = None, []
+        else:
+            self._stay_in()                           # on its way out: it stays to say it
         self.say(text, hold)
         self.play(move, {"blink": 0.18, "hop": 0.7, "wave": 1.1, "nod": 0.5, "badge": 1.4, "tada": 1.6,
                          "angry": 1.6, "surprise": 1.2, "stretch": 1.8, "scratch": 1.6,
@@ -3363,11 +3512,12 @@ class Window(Adw.ApplicationWindow):
         cat_menu.append_submenu("Byte's outfit", dress)
         cat_menu.append("Badges…", "win.badges")
         primary.append_section(None, cat_menu)
-        header.pack_end(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=primary,
-                                       tooltip_text="Sounds, tips, Byte and your badges"))
+        header.pack_end(quiet_tip(Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=primary,
+                                                 tooltip_text="Sounds, tips, Byte and your badges")))
         self.open_btn = Adw.SplitButton(menu_model=menu, css_classes=["suggested-action"],
                                         dropdown_tooltip="Choose where terminals open, or open your favorites")
         self.open_btn.connect("clicked", lambda *_: self._open_many())
+        quiet_tip(self.open_btn)
         header.pack_end(self.open_btn)
         tv.add_top_bar(header)
         self.banner = Adw.Banner(button_label="Got it", revealed=False, use_markup=False)   # a file that couldn't be read
@@ -3405,9 +3555,8 @@ class Window(Adw.ApplicationWindow):
         self._watch_timer = 0 if DRY_RUN else GLib.timeout_add_seconds(2, self._watch_tick)
         self.connect("close-request", lambda *_: (self.cat.stop(), self._watch_timer and
                                                   GLib.source_remove(self._watch_timer)) and False)
-        stats = self._stats()
-        if self.mode not in stats.get("modes", []):   # for the Explorer badge
-            self._set_stat("modes", stats.get("modes", []) + [self.mode])
+        if self.mode not in self._modes_used():       # for the Explorer badge
+            self._set_stat("modes", self._modes_used() + [self.mode])
 
         self.page = Adw.PreferencesPage(css_classes=["tl-page"])
         how = Adw.PreferencesGroup()
@@ -3486,11 +3635,10 @@ class Window(Adw.ApplicationWindow):
         Gtk.StyleContext.add_provider_for_display(self.get_display(), css,
                                                   Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self._rebuild()
-        broken = dict(LOAD_PROBLEMS)                # a hand edit broke a file: a banner says so until
-        LOAD_PROBLEMS.clear()                       # it's closed (a toast that stays would hold back the rest)
-        if broken:
-            self.banner.set_title(". ".join(broken.values()) + ".")
-            self.banner.set_revealed(True)
+        broken = self._show_problems()
+        hook = lambda: GLib.idle_add(lambda: self._show_problems() and False)   # a save that failed later
+        SAVE_FAILED.append(hook)
+        self.connect("close-request", lambda *_: SAVE_FAILED.remove(hook) if hook in SAVE_FAILED else None)
         if not self.sessions and CONFIG.name not in broken:   # an empty list: Byte offers to help
             GLib.timeout_add(1500, lambda: self._offer(
                 "get-started", "It looks like you're just getting started. Shall I open Add for you?",
@@ -3684,7 +3832,7 @@ class Window(Adw.ApplicationWindow):
             kind = s.get("kind", "claude")
             exists = folder_ok(s["folder"])
             sub = row_subtitle(s) if exists else f"Folder not found: {short_path(s['folder'])}"
-            row = Adw.ActionRow(title=GLib.markup_escape_text(s.get("name") or Path(s["folder"]).name),
+            row = Adw.ActionRow(title=GLib.markup_escape_text(s.get("name") or Path(s["folder"]).name or s["folder"]),
                                 subtitle=GLib.markup_escape_text(sub), subtitle_lines=1, title_lines=1)
             self.row_subs.append(sub)
             if not exists:
@@ -3733,7 +3881,7 @@ class Window(Adw.ApplicationWindow):
             more = Gtk.MenuButton(icon_name="view-more-symbolic", menu_model=menu, valign=Gtk.Align.CENTER,
                                   css_classes=["flat"],
                                   tooltip_text="Edit, star, move or remove (or drag the row to move it)")
-            row.add_suffix(more)
+            row.add_suffix(quiet_tip(more))
 
             play = Gtk.Button(icon_name="media-playback-start-symbolic", valign=Gtk.Align.CENTER,
                               css_classes=["suggested-action", "circular"], sensitive=exists)
@@ -3826,7 +3974,7 @@ class Window(Adw.ApplicationWindow):
             return False
         save_setting("tips_seen", seen + [key])
         if self.cat_on and not button:      # the cat says it (one voice); a tip with a button stays a toast
-            self.cat.react("wink", f"Psst: {text[0].upper()}{text[1:]}", hold=14)
+            self.cat.react("wink", f"Psst: {text[0].upper()}{text[1:]}", hold=14, keep=True)
         else:
             t = Adw.Toast(title=GLib.markup_escape_text(f"Tip: {text}"), timeout=8)
             if button:
@@ -3851,10 +3999,10 @@ class Window(Adw.ApplicationWindow):
             return False
         self._pending_sound = (name, GLib.timeout_add(450, fire))
 
-    def _say(self, move, text):
-        """A reaction: the cat says it (and moves) when it's shown, otherwise a toast."""
+    def _say(self, move, text, keep=False):
+        """A reaction: the cat says it (and moves) when it's shown, otherwise a toast. keep: see `Cat.react`."""
         if self.cat_on:
-            self.cat.react(move, text)
+            self.cat.react(move, text, keep=keep)
         else:
             self._toast(text)
 
@@ -3872,8 +4020,26 @@ class Window(Adw.ApplicationWindow):
         st[key] = value
         save_setting("stats", st)
 
+    def _show_problems(self):
+        """A hand edit broke a file, or one couldn't be saved: a banner says so until it's closed (a
+        toast that stays would hold back the rest). Returns what it said, by file name."""
+        broken = dict(LOAD_PROBLEMS)
+        LOAD_PROBLEMS.clear()
+        if broken:
+            self.banner.set_title(". ".join(broken.values()) + ".")
+            self.banner.set_revealed(True)
+        return broken
+
+    def _modes_used(self):
+        """The Open in modes used so far (a hand-edited settings file may hold anything there)."""
+        modes = self._stats().get("modes")
+        return [m for m in modes if isinstance(m, str)] if isinstance(modes, list) else []
+
     def _bump(self, key, by=1):
-        n = int(self._stats().get(key, 0)) + by
+        try:
+            n = int(self._stats().get(key, 0)) + by
+        except (TypeError, ValueError, OverflowError):   # hand-edited to something that isn't a number
+            n = by
         self._set_stat(key, n)
         return n
 
@@ -3886,7 +4052,7 @@ class Window(Adw.ApplicationWindow):
         save_setting("badges", got)
         emoji, name = next((b[1], b[2]) for b in BADGES if b[0] == bid)
         self.cat.set_badge_count(len(got))
-        self._say("badge", f"{emoji} New badge: {name}! That's {len(got)} of {len(BADGES)}.")
+        self._say("badge", f"{emoji} New badge: {name}! That's {len(got)} of {len(BADGES)}.", keep=True)
         self._later_sound("badge")
         return True
 
@@ -3958,7 +4124,8 @@ class Window(Adw.ApplicationWindow):
                     continue                  # don't chatter: small things wait their turn
                 self._watch_said = now
                 ok = sound != "oops"
-                self.cat.react("hop" if ok and sound else "surprise" if not ok else "look", text, hold=15)
+                self.cat.react("hop" if ok and sound else "surprise" if not ok else "look", text, hold=15,
+                               keep=90 if important else False)
                 if sound:
                     self._sound(sound)
                 break                         # one comment per look
@@ -4334,7 +4501,7 @@ class Window(Adw.ApplicationWindow):
         self.mode = value.get_string()
         save_mode(self.mode)
         self._open_tags, self._watch_skip = set(), 0   # ask kitty afresh before marking rows again
-        modes = self._stats().get("modes", [])
+        modes = self._modes_used()
         if self.mode not in modes:
             self._set_stat("modes", modes + [self.mode])
             if len(set(modes + [self.mode])) >= len(MODES):
@@ -4405,7 +4572,7 @@ class Window(Adw.ApplicationWindow):
         if DRY_RUN:
             return False
         for s in entries:
-            s["opens"] = int(s.get("opens", 0)) + 1
+            s["opens"] = (s["opens"] if type(s.get("opens")) is int else 0) + 1
         save_sessions(self.sessions)
         total = self._bump("opened", len(entries))
         hour = self.cat.now().hour
@@ -4450,9 +4617,12 @@ class Window(Adw.ApplicationWindow):
                os.path.realpath(entry["folder"]) for s in self.sessions):
             self._toast(f"{entry['name']} is already in the list")
             return
+        ticked = self._ticked()
         self.sessions.append(entry)
         save_sessions(self.sessions)
-        self._rebuild()
+        if not matches(entry, " ".join(self.search.get_text().split())):
+            self.search.set_text("")                      # so what you just kept is in view
+        self._rebuild_keeping(ticked)
         if not self._award("wayfinder"):
             self._toast(f"Added {entry['name']} to the list")
 
@@ -4472,19 +4642,31 @@ class Window(Adw.ApplicationWindow):
                 self._toast("Nothing to open: the search found nothing")
             return
         switched = []
+        missing = [s for s in picked if not folder_ok(s["folder"])]   # these can't open; the rest still do
         if self.mode == "kitty":
             errs = kitty_attach(picked, switched)
-            picked = [s for s in picked if not any(s is x for x in switched)]
-            what = f"Added {len(picked)} tab{'' if len(picked) == 1 else 's'} to kitty"
-            if switched:
-                what += f" ({len(switched)} already open)"
+            picked, tags = [s for s in picked if not any(s is x for x in switched + missing)], set()
+            for s in list(picked):                        # the same saved session twice: it opened once
+                tag = session_tag(s)
+                if tag and tag in tags:
+                    picked = [p for p in picked if p is not s]
+                tags.add(tag)
         elif self.mode == "tabs":
-            errs, what = launch_tabs(picked), f"Opened {len(picked)} tabs in one window"
+            errs = launch_tabs(picked)
         else:
-            errs, what = [e for e in (launch(s) for s in picked) if e], f"Opened {len(picked)} windows"
+            errs = [e for e in (launch(s) for s in picked) if e]
         if errs:
-            self._toast(errs[0])
-            return
+            errs.sort(key=lambda e: e.startswith("Folder not found"))   # the reason nothing opened, first
+            self._toast(errs[0] if len(errs) == 1 else f"{errs[0]} (and {len(errs) - 1} more)")
+            if len(errs) != len(missing):                 # more than the missing folders went wrong (the
+                return                                    # terminal itself failed): nothing is counted
+            picked = [s for s in picked if not any(s is m for m in missing)]   # the rest did open: they count
+            if not picked:
+                return
+        n = len(picked)
+        what = (f"Added {n} tab{'' if n == 1 else 's'} to kitty" + (f" ({len(switched)} already open)" if switched else "")
+                if self.mode == "kitty" else f"Opened {n} tab{'' if n == 1 else 's'} in one window" if self.mode == "tabs"
+                else f"Opened {n} window{'' if n == 1 else 's'}")
         if not picked:
             self._say("nod", "It's already open in kitty, so I didn't open it again." if len(switched) == 1
                       else f"All {len(switched)} are already open in kitty, so I didn't open them again.")
@@ -4505,8 +4687,8 @@ class Window(Adw.ApplicationWindow):
             ticked = self._ticked()
             if i is not None:
                 old = self.sessions[i]
-                for key in ("star", "opens"):   # the dialog doesn't show these; keep them
-                    if key in old:
+                for key in old:                 # what the dialog doesn't show (star, opens, anything
+                    if key not in EDITED_KEYS:  # added by hand) stays
                         entry[key] = old[key]
                 self.sessions[i] = entry
                 ticked = [entry if t is old else t for t in ticked]
@@ -4526,6 +4708,8 @@ class Window(Adw.ApplicationWindow):
             self.sessions.insert(j, self.sessions.pop(i))
             save_sessions(self.sessions)
             self._rebuild_keeping(ticked)
+        elif self.query:                                  # nothing shown that way to move past
+            self._toast("Nothing to move past in this search. Clear the search to move it.")
 
     def _remove(self, i):
         s = self.sessions[i]
@@ -4541,9 +4725,10 @@ class Window(Adw.ApplicationWindow):
 
         def resp(_d, r):
             if r == "remove":
-                del self.sessions[i]
+                ticked = [t for t in self._ticked() if t is not s]   # the other rows keep their ticks
+                self.sessions[:] = [x for x in self.sessions if x is not s]
                 save_sessions(self.sessions)
-                self._rebuild()
+                self._rebuild_keeping(ticked)
                 self._toast(f"Removed {name}")
         dlg.connect("response", resp)
         dlg.present()
@@ -4718,10 +4903,15 @@ if __name__ == "__main__":
             print(e, file=sys.stderr)
         sys.exit(1 if errs else 0)
     if "--all" in args or "--all-windows" in args:  # quick launch, no launcher window
+        sessions = load_sessions()
+        if not sessions:                            # an empty list isn't a failure (as with --autostart);
+            bad = LOAD_PROBLEMS.get(CONFIG.name)    # one that can't be read is
+            print(f"Nothing to open: {bad}" if bad else "Nothing to open: the list is empty", file=sys.stderr)
+            sys.exit(1 if bad else 0)
         if "--all-windows" in args:
-            errs = [e for e in (launch(s) for s in load_sessions()) if e]
+            errs = [e for e in (launch(s) for s in sessions) if e]
         else:
-            errs = launch_tabs(load_sessions())
+            errs = launch_tabs(sessions)
         for e in errs:
             print(e, file=sys.stderr)
         sys.exit(1 if errs else 0)

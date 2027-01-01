@@ -3,6 +3,21 @@
 Changes you'd notice, newest first. To get them: `git pull` in your clone, then close and reopen the
 launcher (see [Installing](Installing#updating)).
 
+## 2027-01-01
+- **A round of fixes.** Byte always comes back from its little door, stays put while its question
+  or its menu is open, and no longer loses a badge or a tip that turns up while it's asking
+  something (it says it afterward).
+- **Your ticks stay** when you remove a row or use **Keep in list**, and a row you keep while
+  searching is shown right away.
+- **One missing folder no longer hides the rest:** the terminals that did open are counted and
+  announced, next to the error.
+- **A hand-edited list or settings file with odd values** opens as well as it can, keeps a
+  `.broken` copy of what it had to leave out, and says so in a banner. A save that fails says so
+  too instead of stopping the app.
+- **When kitty is busy** and doesn't answer in time, the launcher says so instead of opening a
+  second kitty window.
+- The **☰**, **▾** and **⋮** buttons no longer show their tooltip over their own open menu.
+
 ## 2026-12-31
 - **The brown snowstorm bear suit is gone** from **☰ → Byte's outfit**. If Byte was wearing it, it's
   back in its plain red scarf.

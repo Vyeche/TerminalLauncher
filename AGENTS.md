@@ -53,6 +53,11 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
 - **Move to monitor presses real keys.** It writes to `/dev/uinput`, which reaches the real desktop
   even from a hidden Xvfb display. Tests and media runs keep `move_to_monitor` unset (or use
   `--dry-run`, which only prints `would press …`).
+- **Hand-edited files never stop the app.** `load_sessions` reads odd values as text (`_as_text`),
+  keeps a `.broken` copy of anything it has to leave out (`_keep_broken`) and says so in a banner
+  (`LOAD_PROBLEMS`, `_show_problems`); files are written whole or not at all (`_write_file`), and a
+  save that fails logs it and shows the banner instead of raising. Editing an entry keeps the keys
+  the dialog doesn't own (`EDITED_KEYS`).
 - **Favorites stay first** in `sessions.json` and on screen (`favorites_first`). Starring moves an
   entry to the end of Favorites; dropping a row on a favorite stars it, among the rest unstars it.
 - **The search box only hides rows** (`matches`, `_filter`, `_shown`): the list, the row numbers and the
@@ -70,6 +75,10 @@ the login entry `~/.config/autostart/net.vyechi.TerminalLauncher.desktop`, and t
 - **Byte roams** on a `Gtk.Overlay` under the toasts (`cat_spot`, `cat_route`, `cat_step`): it walks
   the floor and climbs margins and edges, never across the list; only Byte takes clicks (the bubble
   only while it shows buttons, and then Byte stays put and quiet), it lets drags through, and a reaction brings it back from outside so nothing is missed.
+  It stays put for its question, its menu and your hand (`visit`, `on_scroll`, `_stay_in`, which also
+  ends a fall on the floor), and a line said only once (a badge, a tip; `react(keep=True)`) or one
+  that matters for a while (an agent is done; `keep=` seconds) waits its turn in `queued` instead of
+  being lost behind a question or another such line. Out by its door, only `come_back` moves it.
   It leaves and comes back by its little door (`_door_begin`, `draw_door`, `door_area` under Byte;
   `gone` while it's out, so it takes no clicks); with animations off, no door. Asleep it rests
   (`rest`, picked each time: "sprite", on its back and snoring, frame from `snore_frame`; or "belly",
@@ -189,7 +198,7 @@ desktop-file-validate $T/cfg/autostart/net.vyechi.TerminalLauncher.desktop   # a
   whether it exists.
 - **Byte's interactions** (poke, its buttons, the right-click menu, nap and wake, drag, the door, star,
   ta-da, hide and show): `python3 tools/byte_mcp.py --self-test` runs all of them with real pointer and
-  keyboard input on a hidden Xvfb display (28 checks, about a minute; needs Xvfb, dbus-run-session and
+  keyboard input on a hidden Xvfb display (31 checks, about a minute; needs Xvfb, dbus-run-session and
   ffmpeg, like `tools/capture_media.py`). Registered as an MCP server (`claude mcp add byte -- python3
   tools/byte_mcp.py`), an agent can poke and inspect Byte step by step (`byte_state`, `byte_poke`,
   `byte_menu`, `byte_screenshot`, ...). Add a check there with every new Byte interaction.
