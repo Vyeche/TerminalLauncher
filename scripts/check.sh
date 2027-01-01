@@ -1228,7 +1228,9 @@ def act(app):
         # A name that's taken gets a hint in the dialog, and can still be saved; an entry's own name doesn't
         d = tl.EditDialog(w, None, lambda e: None); d.folder.set_text(home); d.name.set_text("API")
         assert d.name_hint.get_visible() and d.save_btn.get_sensitive(), "no hint for a name that's taken"
-        d.name.set_text("Another"); assert not d.name_hint.get_visible(); d.destroy()
+        d.name.set_text("Another"); assert not d.name_hint.get_visible()
+        d.taken = {os.path.basename(os.path.expanduser("~"))}; d.name.set_text(""); d.folder.set_text("~")
+        assert d.name_hint.get_visible(), "no hint for ~, saved under the home folder's name"; d.destroy()
         api = next(s for s in w.sessions if s["name"] == "API")
         d = tl.EditDialog(w, api, lambda e: None); assert not d.name_hint.get_visible(), "its own name counts as taken"; d.destroy()
         # A narrow window: Add and Folder… drop their words so the title fits, and get them back

@@ -2327,6 +2327,10 @@ class EditDialog(Adw.Window):
         self.command.set_visible(k == "command")
         self._validate()
 
+    def _name_for(self, folder):
+        """The name it's saved under: the one typed, or the folder's ("/" has no last part: then all of it)."""
+        return self.name.get_text().strip() or Path(os.path.expanduser(folder)).name or folder
+
     def _validate(self):
         folder = self.folder.get_text().strip()
         relative = bool(folder) and not os.path.isabs(os.path.expanduser(folder))   # from where?
@@ -2335,7 +2339,7 @@ class EditDialog(Adw.Window):
         self.folder_hint.set_label("Use a full path, starting with / or ~ (your home folder)." if relative else
                                    "That folder doesn't exist yet. You can still save it." if missing else "")
         self.folder_hint.set_visible(missing or relative)
-        self.name_hint.set_visible(bool(folder) and entry_name({"name": self.name.get_text(), "folder": folder}) in self.taken)
+        self.name_hint.set_visible(bool(folder) and entry_name({"name": self._name_for(folder), "folder": folder}) in self.taken)
         ok = bool(folder) and not relative and (self._kind_name() != "command" or bool(self.command.get_text().strip()))
         self.save_btn.set_sensitive(ok)
         self.save_btn.set_tooltip_text("Save to your list" if ok else "Use a full path for the folder" if relative else
@@ -2382,7 +2386,7 @@ class EditDialog(Adw.Window):
         if not folder or (k == "command" and not self.command.get_text().strip()):
             self._validate()
             return
-        e = {"name": self.name.get_text().strip() or Path(os.path.expanduser(folder)).name or folder,   # ("/" has no last part)
+        e = {"name": self._name_for(folder),
              "folder": folder, "kind": k}
         if self.autostart.get_active():
             e["autostart"] = True
