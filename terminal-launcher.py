@@ -2588,7 +2588,7 @@ class Cat:
                 bx = min(max(self.bubble_box[0], 6), max(6, w - bw - 6))  # put, so it can be read; it
                 by = min(max(self.bubble_box[1], 6), max(6, h - bh - 6))  # moves to Byte once it stops
                 rect.x, rect.y, rect.width, rect.height = round(bx), round(by), bw, bh
-                self.bubble_box = (rect.x, rect.y, bw, bh)
+                self._set_box((rect.x, rect.y, bw, bh))
                 return True
             cx = min(max(self.x, 0), w - self.SIZE)       # a cat outside still talks from the edge
             floor = h - self.SIZE - 6
@@ -2605,11 +2605,8 @@ class Cat:
                 if by < 6:
                     by = self.y + self.SIZE + 4
             rect.x, rect.y, rect.width, rect.height = round(bx), round(min(by, h - bh - 6)), bw, bh
-            box = (rect.x, rect.y, bw, bh)
-            if box != self.bubble_box:
-                self.bubble_box = box
-                if self.asking and self.on_moved:     # its buttons must take clicks out there too
-                    GLib.idle_add(lambda: self.on_moved() and False)
+            if self._set_box((rect.x, rect.y, bw, bh)) and self.asking and self.on_moved:
+                GLib.idle_add(lambda: self.on_moved() and False)   # its buttons must take clicks out there too
             return True
         return False
 
@@ -2912,6 +2909,15 @@ class Cat:
             GLib.source_remove(self.scoot_timer)
             self.scoot_timer = 0
 
+    def _set_box(self, box):
+        """The bubble is now at `box`: True if that's news. It may have left a pointer that kept still (or
+        come under it), so look again, once the layout that's going on is done."""
+        if box == self.bubble_box:
+            return False
+        self.bubble_box = box
+        GLib.idle_add(lambda: self._step_aside() and False)
+        return True
+
     def _step_aside(self):
         """Point at its bubble and it goes nearly see-through, so you can read the row under it (clicks go
         through anyway). Not a question's: that one has buttons."""
@@ -3040,6 +3046,7 @@ class Cat:
         if not self.asking:
             return
         self.asking = False
+        self._step_aside()                            # (the pointer may be on it: it's a plain bubble again)
         child = self.choices.get_first_child()
         while child:
             nxt = child.get_next_sibling()

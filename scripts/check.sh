@@ -1242,7 +1242,14 @@ def act(app):
         c.look_at((20, 20)); assert c.bubble.has_css_class("aside"), "the bubble still covers the row"
         c.look_at((200, 200)); assert not c.bubble.has_css_class("aside")
         c.asking = True; c.look_at((20, 20)); assert not c.bubble.has_css_class("aside"), "a question went see-through"
-        c.asking = False; c.look_at(None); assert not c.bubble.has_css_class("aside")
+        c.close_question(); assert c.bubble.has_css_class("aside"), "a closed question stays solid under the pointer"
+        # ... and it clears by itself when the bubble moves away from a pointer that keeps still
+        c.bubble_box, c.pointer_at = (-500, -500, 50, 20), (-490, -490); c._step_aside()
+        assert c.bubble.has_css_class("aside")
+        c._place(c.overlay, c.bubble, tl.Gdk.Rectangle())
+        for _ in range(50): GLib.MainContext.default().iteration(False)
+        assert not c.bubble.has_css_class("aside"), "the bubble moved off but stayed see-through"
+        c.look_at(None); assert not c.bubble.has_css_class("aside")
         w.sessions = w.sessions[:1]; w._rebuild(); assert not w.search_bar.get_visible()
         tl.launch, w.sessions = real_launch, keep; tl.save_sessions(keep); w._rebuild()
 
