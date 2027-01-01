@@ -1093,7 +1093,13 @@ def act(app):
         assert "suggest-star" in tl.load_settings()["tips_seen"]
         assert heard("open"), "no open sound"
         assert not {"early-bird", "night-owl"} & set(w._badges()), w._badges()
-        w.cat.now = lambda: DT(2026, 11, 25, 6, 30)      # before 7 in the morning
+        award, got = w._award, []; w._award = lambda bid: got.append(bid)   # which hours count for which badge
+        for hour in (0, 4, 5, 6, 7, 22, 23):
+            w.cat.now = lambda: DT(2026, 11, 25, hour, 30); got.clear(); w._count_opens([])
+            want = ["night-owl"] if hour in (0, 4, 23) else ["early-bird"] if hour in (5, 6) else []
+            assert [b for b in got if b in ("early-bird", "night-owl")] == want, (hour, got)
+        w._award = award
+        w.cat.now = lambda: DT(2026, 11, 25, 6, 30)      # between 5 and 7 in the morning
         w._launch(last)
         assert "early-bird" in w._badges() and "night-owl" not in w._badges(), w._badges()
         w.cat.now = lambda: DT(2026, 11, 25, 12, 0)
@@ -1155,6 +1161,7 @@ def act(app):
         find("deadbeef"); assert vis() == [], "a session ID was searched"
         assert w.stack.get_visible_child_name() == "nomatch"
         assert "0" in w.open_btn.get_label() and w.open_btn.get_sensitive(), "Open favorites is out of reach"
+        assert not w.open_btn.get_first_child().get_sensitive(), "nothing to open, but the button can be pressed"
         opened.clear(); w._open_many(favorites=True); assert opened == ["Docs"], opened
         assert pressed() == [], f"nothing shown, but it opened {opened}"
         find(home); assert vis() == everything, vis()                    # a whole path
@@ -1179,8 +1186,8 @@ def act(app):
         w._edit(None); cap["save"]({"name": "New", "folder": home, "kind": "terminal"}); tl.EditDialog = real
         assert vis()[-1] == "New" and len(vis()) == 5, vis()                     # it cleared the search
         # Ticks survive Remove and Keep in list, and Keep in list clears a search that would hide the new
-        # row; with one folder missing, the ones that did open still count; "/" gets a name; Move up or
-        # down says why when the search leaves nothing to move past
+        # row; with one folder missing, the ones that did open still count; "/" gets a name; Move up and
+        # down aren't offered while searching
         w._clear_search(); w.ticks[0].set_active(True); w.ticks[1].set_active(True)
         real_md, got = tl.Adw.MessageDialog, {}
         class FakeMD:
@@ -1214,10 +1221,26 @@ def act(app):
         w.sessions.remove(gone); w._rebuild()
         slash = []; d = tl.EditDialog(w, {"name": "", "folder": "/", "kind": "terminal"}, slash.append); d._save(None)
         assert slash and slash[0]["name"] == "/", ("the folder / saved an entry with no name", slash)
-        said, real_toast = [], w._toast; w._toast = said.append
-        find("api"); order = [s["name"] for s in w.sessions]; w._move(order.index("API"), 1); w._toast = real_toast
-        assert [s["name"] for s in w.sessions] == order and said and "search" in said[0], ("Move did nothing and said nothing", said)
-        w._clear_search()
+        def moves(): return [[m.get_item_attribute_value(k, "label").get_string() for k in range(m.get_n_items())] for m in w.move_menus]
+        w._clear_search(); assert moves()[1] == ["Move up", "Move down"] and moves()[-1] == ["Move up"], moves()
+        find("api"); assert not any(moves()), ("Move up or down offered while searching", moves())
+        w._clear_search(); assert moves()[1] == ["Move up", "Move down"], moves()
+        # A name that's taken gets a hint in the dialog, and can still be saved; an entry's own name doesn't
+        d = tl.EditDialog(w, None, lambda e: None); d.folder.set_text(home); d.name.set_text("API")
+        assert d.name_hint.get_visible() and d.save_btn.get_sensitive(), "no hint for a name that's taken"
+        d.name.set_text("Another"); assert not d.name_hint.get_visible(); d.destroy()
+        api = next(s for s in w.sessions if s["name"] == "API")
+        d = tl.EditDialog(w, api, lambda e: None); assert not d.name_hint.get_visible(), "its own name counts as taken"; d.destroy()
+        # A narrow window: Add and Folder… drop their words so the title fits, and get them back
+        words = lambda: [c.get_label() for c, _l in w.header_labels]
+        w._fit_header(600 + 2 * w._gutter); assert words() == ["", ""], words()
+        w._fit_header(920 + 2 * w._gutter); assert words() == ["Add", "Folder…"], words()
+        # Pointing at Byte's bubble makes it see-through, but never a question's
+        c = w.cat; c.bubble_box = (10, 10, 50, 20); c.asking = False
+        c.look_at((20, 20)); assert c.bubble.has_css_class("aside"), "the bubble still covers the row"
+        c.look_at((200, 200)); assert not c.bubble.has_css_class("aside")
+        c.asking = True; c.look_at((20, 20)); assert not c.bubble.has_css_class("aside"), "a question went see-through"
+        c.asking = False; c.look_at(None); assert not c.bubble.has_css_class("aside")
         w.sessions = w.sessions[:1]; w._rebuild(); assert not w.search_bar.get_visible()
         tl.launch, w.sessions = real_launch, keep; tl.save_sessions(keep); w._rebuild()
 

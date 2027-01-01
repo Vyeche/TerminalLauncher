@@ -46,6 +46,7 @@ except ImportError:
 APP_ID = "net.vyechi.TerminalLauncher"
 IS_MAC = sys.platform == "darwin"   # macOS: Terminal.app or iTerm2, a LaunchAgent, afplay, zsh; no Move to monitor
 APP_NAME = "Terminal Launcher"
+NARROW = 720      # an app narrower than this has no room for the title next to the buttons' words
 APP_WIDTH = 920   # wide enough for the list plus a margin on each side that fits Byte (Cat.SIZE + 8)
 _XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 CONFIG = _XDG_CONFIG / "terminal-launcher" / "sessions.json"
@@ -984,8 +985,8 @@ BADGES = [  # (id, emoji, name, how to earn it; None = a secret until earned)
     ("squad", "🚀", "Squad", "Open 3 or more terminals at once."),
     ("regular", "☕", "Regular", "Open 25 terminals."),
     ("marathon", "🏃", "Marathon", "Open 100 terminals."),
-    ("early-bird", "🐦", "Early bird", "Open a terminal before 7 in the morning."),
-    ("night-owl", "🦉", "Night owl", "Open a terminal after 11 at night."),
+    ("early-bird", "🐦", "Early bird", "Open a terminal between 5 and 7 in the morning."),
+    ("night-owl", "🦉", "Night owl", "Open a terminal between 11 at night and 5 in the morning."),
     ("explorer", "🧭", "Explorer", "Try all three Open in choices."),
     ("polyglot", "🗣️", "Polyglot", "Keep 3 different kinds of entries in your list."),
     ("wayfinder", "🗺️", "Wayfinder", "Open a Folder… and keep it in the list."),
@@ -2135,6 +2136,7 @@ row.glow { animation: tl-glow 1300ms ease-out; }
               border: 1px solid alpha(@accent_bg_color, 0.6); border-radius: 14px;
               padding: 7px 12px; margin: 4px; box-shadow: 0 2px 8px alpha(black, 0.4);
               font-style: italic; transition: opacity 400ms ease-out; }
+.cat-bubble.aside { opacity: 0.15; transition-duration: 150ms; }
 .cat-bubble.faded { opacity: 0; }
 @keyframes tl-pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.06); opacity: 1; }
                     100% { transform: scale(1); } }
@@ -2232,6 +2234,7 @@ class EditDialog(Adw.Window):
                          default_width=580, default_height=640)
         self.on_save = on_save
         self.recent = []
+        self.taken = {entry_name(s) for s in getattr(parent, "sessions", []) if s is not entry}
         entry = entry or {"name": "", "folder": "", "session": "", "kind": "claude"}
 
         tv = Adw.ToolbarView()
@@ -2286,6 +2289,10 @@ class EditDialog(Adw.Window):
         self.folder_hint = Gtk.Label(xalign=0, wrap=True, css_classes=["caption", "error"],
                                      margin_top=6, visible=False)
         details.add(self.folder_hint)
+        self.name_hint = Gtk.Label(xalign=0, wrap=True, css_classes=["caption", "dim-label"], margin_top=6, visible=False,
+                                   label="Another entry has this name. You can still save it, but --open "
+                                         "can't tell them apart.")
+        details.add(self.name_hint)
         page.add(details)
 
         startup = Adw.PreferencesGroup(title="Startup")
@@ -2297,7 +2304,7 @@ class EditDialog(Adw.Window):
         startup.add(self.autostart)
         page.add(startup)
 
-        for r in (self.folder, self.command):
+        for r in (self.name, self.folder, self.command):
             r.connect("changed", lambda *_: self._validate())
         self._kind_changed()
         tv.set_content(page)
@@ -2328,6 +2335,7 @@ class EditDialog(Adw.Window):
         self.folder_hint.set_label("Use a full path, starting with / or ~ (your home folder)." if relative else
                                    "That folder doesn't exist yet. You can still save it." if missing else "")
         self.folder_hint.set_visible(missing or relative)
+        self.name_hint.set_visible(bool(folder) and entry_name({"name": self.name.get_text(), "folder": folder}) in self.taken)
         ok = bool(folder) and not relative and (self._kind_name() != "command" or bool(self.command.get_text().strip()))
         self.save_btn.set_sensitive(ok)
         self.save_btn.set_tooltip_text("Save to your list" if ok else "Use a full path for the folder" if relative else
@@ -2900,9 +2908,17 @@ class Cat:
             GLib.source_remove(self.scoot_timer)
             self.scoot_timer = 0
 
+    def _step_aside(self):
+        """Point at its bubble and it goes nearly see-through, so you can read the row under it (clicks go
+        through anyway). Not a question's: that one has buttons."""
+        x, y, w, h = self.bubble_box or (0, 0, 0, 0)
+        over = self.pointer_at and not self.asking and x <= self.pointer_at[0] < x + w and y <= self.pointer_at[1] < y + h
+        (self.bubble.add_css_class if over else self.bubble.remove_css_class)("aside")
+
     def look_at(self, pointer):
         """The pointer moved to `pointer` on the stage (None: it left the window): the eyes turn to it."""
         self.pointer_at = pointer
+        self._step_aside()
         if not Gtk.Settings.get_default().get_property("gtk-enable-animations"):
             gaze = self.gaze_target()
             if gaze != self.gaze:
@@ -3007,6 +3023,7 @@ class Cat:
             b.connect("clicked", lambda _b, cb=cb: (self.close_question(), cb and cb()))
             self.choices.append(b)
         self.asking = True
+        self._step_aside()                            # (a question is never see-through)
         self.choices.set_visible(True)
         self.close_btn.set_visible(True)
         self.bubble.set_can_target(True)
@@ -3479,6 +3496,7 @@ class Window(Adw.ApplicationWindow):
 
         tv = Adw.ToolbarView()
         header = Adw.HeaderBar()
+        self.compact = False   # a narrow window: Add and Folder… show only their icons (`_fit_header`)
         add = Gtk.Button(child=Adw.ButtonContent(icon_name="list-add-symbolic", label="Add"),
                          tooltip_text="Add a terminal to the list: an agent session, a folder, or a command")
         add.connect("clicked", lambda *_: self._edit(None))
@@ -3487,6 +3505,7 @@ class Window(Adw.ApplicationWindow):
                            tooltip_text="Open a terminal in any folder right now, without adding it to the list")
         quick.connect("clicked", self._open_folder)
         header.pack_start(quick)
+        self.header_labels = [(add.get_child(), "Add"), (quick.get_child(), "Folder…")]
         self.title = Adw.WindowTitle(title=APP_NAME)
         header.set_title_widget(self.title)
 
@@ -3609,6 +3628,8 @@ class Window(Adw.ApplicationWindow):
         self.set_default_size(APP_WIDTH + 2 * self._gutter, 680)
         for prop in ("maximized", "fullscreened"):        # full screen or maximized: no border then
             self.connect(f"notify::{prop}", lambda *_: self._apply_outside())
+        self.connect("realize", lambda *_: self.get_surface().connect(   # (after the layout, not in it)
+            "layout", lambda _s, width, _h: GLib.idle_add(lambda: self._fit_header(width) and False)))
         self.connect("notify::is-active", lambda *_: self._update_input_region(force=True))
         # With the border on, the desktop's resize edges are out at the invisible border: a thin grip
         # beside the card resizes the window instead (GTK's own ring still works above and below it).
@@ -3660,6 +3681,15 @@ class Window(Adw.ApplicationWindow):
             if self.get_width() < need:
                 return 0
         return g
+
+    def _fit_header(self, width):
+        """The window is `width` wide now: in a narrow one the title would shrink to "Ter…", so the two
+        buttons beside it drop their words (their tooltips still say what they do)."""
+        compact = 0 < width - 2 * self._gutter < NARROW
+        if compact != self.compact:
+            self.compact = compact
+            for content, label in self.header_labels:
+                content.set_label("" if compact else label)
 
     def _apply_outside(self):
         """Put the border on or take it off. An open window keeps its size (the desktop decides that on
@@ -3807,6 +3837,7 @@ class Window(Adw.ApplicationWindow):
         self.groups = []
         self.play_btns = []
         self.star_btns = []
+        self.move_menus = []      # each row's Move up / Move down (`_fill_moves`)
         self.rows = []
         self.row_subs = []       # each row's own subtitle (_mark_open puts "● Open in kitty" before it)
         self.checked = set()
@@ -3858,13 +3889,9 @@ class Window(Adw.ApplicationWindow):
             menu = Gio.Menu()
             menu.append("Edit…", f"win.edit({i})")
             menu.append("Remove from favorites" if starred else "Add to favorites", f"win.star({i})")
-            moves = Gio.Menu()   # moves stay inside Favorites or Terminals; the star moves between them
-            if i > 0 and bool(self.sessions[i - 1].get("star")) == starred:
-                moves.append("Move up", f"win.move-up({i})")
-            if i < n - 1 and bool(self.sessions[i + 1].get("star")) == starred:
-                moves.append("Move down", f"win.move-down({i})")
-            if moves.get_n_items():
-                menu.append_section(None, moves)
+            moves = Gio.Menu()
+            self.move_menus.append(moves)
+            menu.append_section(None, moves)
             danger = Gio.Menu()
             danger.append("Remove from list…", f"win.remove({i})")
             menu.append_section(None, danger)
@@ -3912,9 +3939,23 @@ class Window(Adw.ApplicationWindow):
         """The positions of the entries the search box lets through (all of them when it's empty)."""
         return [i for i, s in enumerate(self.sessions) if matches(s, self.query)]
 
+    def _fill_moves(self):
+        """Move up / Move down in each row's ⋮ menu, where they do something: not while searching (the
+        rows around it are hidden), and inside Favorites or Terminals only (the star moves between them)."""
+        star = [bool(s.get("star")) for s in self.sessions]
+        for i, moves in enumerate(self.move_menus):
+            moves.remove_all()
+            if self.query:
+                continue
+            if i > 0 and star[i - 1] == star[i]:
+                moves.append("Move up", f"win.move-up({i})")
+            if i < len(star) - 1 and star[i + 1] == star[i]:
+                moves.append("Move down", f"win.move-down({i})")
+
     def _filter(self):
         """Show only the rows that match the search box, and hide a group with nothing to show."""
         before, self.query = self.query, " ".join(self.search.get_text().split())
+        self._fill_moves()
         shown, n = set(self._shown()), len(self.sessions)
         for i, row in enumerate(self.rows):
             row.set_visible(i in shown)
@@ -4515,7 +4556,8 @@ class Window(Adw.ApplicationWindow):
         n, shown = len(self.checked), self._shown()
         _l, some, every = MODES[self.mode]           # searching, nothing ticked: the ones shown (maybe none;
         self.open_btn.set_label(some.format(n=n or len(shown)) if n or self.query else every)
-        self.open_btn.set_sensitive(bool(self.sessions))   # its ▾ menu still has Open favorites)
+        self.open_btn.set_sensitive(bool(self.sessions))   # its ▾ menu still has Open favorites): then only
+        self.open_btn.get_first_child().set_sensitive(bool(n or shown))   # the button's main part is off
         help_ = dict((m[0], m[2]) for m in MODE_ROWS)[self.mode]
         self.mode_row.set_subtitle(help_)
         target = f"the {n} ticked" if n else f"the {len(shown)} your search found" if self.query else "every terminal in the list"
@@ -4578,7 +4620,7 @@ class Window(Adw.ApplicationWindow):
         hour = self.cat.now().hour
         awarded = False
         for bid, ok in (("regular", total >= 25), ("marathon", total >= 100),
-                        ("early-bird", hour < 7), ("night-owl", hour >= 23)):
+                        ("early-bird", 5 <= hour < 7), ("night-owl", hour >= 23 or hour < 5)):
             if ok:
                 awarded = self._award(bid) or awarded
         return awarded
@@ -4708,8 +4750,6 @@ class Window(Adw.ApplicationWindow):
             self.sessions.insert(j, self.sessions.pop(i))
             save_sessions(self.sessions)
             self._rebuild_keeping(ticked)
-        elif self.query:                                  # nothing shown that way to move past
-            self._toast("Nothing to move past in this search. Clear the search to move it.")
 
     def _remove(self, i):
         s = self.sessions[i]

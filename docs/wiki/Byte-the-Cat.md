@@ -144,8 +144,8 @@ have.
 | 🚀 Squad | Open 3 or more terminals at once |
 | ☕ Regular | Open 25 terminals |
 | 🏃 Marathon | Open 100 terminals |
-| 🐦 Early bird | Open a terminal before 7 in the morning |
-| 🦉 Night owl | Open a terminal after 11 at night |
+| 🐦 Early bird | Open a terminal between 5 and 7 in the morning |
+| 🦉 Night owl | Open a terminal between 11 at night and 5 in the morning |
 | 🧭 Explorer | Try all three **Open in** choices |
 | 🗣️ Polyglot | Keep 3 different kinds of entries in your list |
 | 🗺️ Wayfinder | Open a **Folder…** and keep it in the list |

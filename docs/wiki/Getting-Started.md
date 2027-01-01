@@ -115,7 +115,8 @@ mind.
 **The ⋮ menu** on each row:
 - **Edit…** changes the entry.
 - **Add to favorites** / **Remove from favorites** stars it or not, like **☆**.
-- **Move up** / **Move down** move it one step, inside Favorites or inside Terminals.
+- **Move up** / **Move down** move it one step, inside Favorites or inside Terminals (not offered
+  while you search).
 - **Remove from list…** asks first, then takes it off the list. Nothing else is deleted: an agent's
   session and its history stay where they are.
 
